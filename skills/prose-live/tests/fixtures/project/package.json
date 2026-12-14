@@ -1,0 +1,6 @@
+{
+  "name": "quillbox",
+  "private": true,
+  "description": "Not a locale file, so not listed as copy.",
+  "scripts": { "build": "vite build" }
+}

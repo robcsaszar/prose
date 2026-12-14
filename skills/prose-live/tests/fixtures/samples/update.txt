@@ -1,0 +1,3 @@
+Short version: the export bug is fixed, and it shipped this morning.
+
+Exports, imports, and backups all go through the new path now. If a file looks wrong, reply here and we'll look at it today.

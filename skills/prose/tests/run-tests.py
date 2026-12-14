@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Golden-file tests for slop-scan.py.
 
-Each case in cases.json runs the scanner over a fixture with a channel and
-optional --allow flags, then compares stdout and exit code against a recorded
-golden in fixtures/<id>.expected.
+Each case in cases.json runs the scanner over a fixture with a channel,
+optional --allow flags (key "allow") and an optional voice profile (key
+"profile", a path relative to fixtures/, passed as --profile), then compares
+stdout and exit code against a recorded golden in fixtures/<id>.expected.
 
 The point of the corpus is precision, not coverage. clean-blog.md and the
 lower half of noun-stack.md exist so that a rule which starts flagging
@@ -34,6 +35,9 @@ def run_case(case):
     cmd = [sys.executable, str(SCANNER), "--channel", case["channel"]]
     for rule in case.get("allow", []):
         cmd += ["--allow", rule]
+    if "profile" in case:
+        # Relative to fixtures/, so cases.json stays portable.
+        cmd += ["--profile", str(FIXTURES / case["profile"])]
     cmd.append(str(FIXTURES / case["fixture"]))
     proc = subprocess.run(cmd, capture_output=True, text=True)
     if proc.stderr.strip():

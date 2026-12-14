@@ -1,302 +1,136 @@
 ---
 name: prose
-description: "Drafts, revises, and humanizes prose. Use when writing or revising anything human-facing — blog posts, articles, documentation, runbooks, specs, emails, social media posts, IM, marketing copy, or UI text, and for fiction, poetry, scripts, and memoir. Also use when a draft needs checking or fixing for AI writing patterns, or rewriting to match a stated voice. Detects the channel and applies channel-specific rules, and calibrates to a writing sample when one is supplied. Triggers are humanize, sounds like AI, voice check, blog review, rewrite in the user's voice, email review, draft this, remove AI patterns, write an email, write a social media post, review this doc, edit this scene. Don't use for code comments, commit messages, or private notes."
+description: "Drafts, reviews and rewrites prose so it reads as a careful person wrote it for a specific reader. Use whenever a request involves writing, drafting, editing, tightening, critiquing, scoring, humanizing or de-slopping any text, or asks whether something sounds like AI, even if the word prose never comes up. Covers blog posts, essays, newsletters, docs, READMEs, specs, UI strings, reference pages, release notes, changelogs, migration guides, CLI help text, landing pages, marketing copy, launch emails, social posts and threads, email, chat messages, fiction, verse and scripts. Also learns a voice profile from samples the user wrote themselves, applies it to new text, checks whether a draft matches the user's voice, and runs a deterministic scanner for machine-writing tells. Don't use for commit messages, private notes or inline code comments, or to change code, data or configuration; docstrings and API reference count as docs."
+license: MIT
 ---
 
 # Prose
 
-Two modes. Detect the correct one before doing anything else.
+The target is fit: this reader, this medium, this job. Asked to beat an AI detector, say once that no edit guarantees that and fit is the target, then do the fit work. A plain "humanize this" needs no correction: it is a free-scope rewrite.
 
-## Mode Detection
+## Start every job here
 
-**Draft mode** — user has a topic, brief, or outline and wants new content written.
-**Review mode** — user has existing text and wants it improved, humanized, or scored.
+1. Look for `.prose/voice.md` at the project root (the git root if there is one, else the working directory). If it exists, MANDATORY READ [`references/voice-profile.md`](references/voice-profile.md) and the whole profile before writing or judging.
+2. Detect the medium (below) and state it in any review.
+3. Pick the job from the table and load its files before starting it.
 
-If ambiguous: ask — "Do you want me to write new content, or review/rewrite something you already have?"
-If the user does not respond, default to Draft Mode.
+| The user brings | Job | MANDATORY READ before starting |
+|---|---|---|
+| A brief, topic, notes or outline; no finished text | Draft | [`drafting.md`](references/drafting.md); the medium's section of [`media.md`](references/media.md); the `hiding` category of [`catalogue.md`](references/catalogue.md), plus the entry for any scanner FLAG (its Leave line) before fixing or keeping it |
+| Finished text, and asks to check, review, critique, score, or whether it sounds like AI | Review | [`review.md`](references/review.md); [`catalogue.md`](references/catalogue.md): the `hiding`, `flat` and `steered` categories, those of reported ids and each entry the medium's `media.md` section names, or all of it with no shell; the detected medium's section of [`media.md`](references/media.md); [`keep.md`](references/keep.md) |
+| Finished text, and asks to fix, rewrite, tighten, humanize or de-slop it | Review, then Rewrite | the Review files; [`rewrite.md`](references/rewrite.md); the Guards and Medium rules of [`drafting.md`](references/drafting.md) |
+| Writing samples to learn from; "does this sound like me"; a change to the profile | Voice | [`voice-profile.md`](references/voice-profile.md) |
+| "Scan this"; also inside every job above when a shell exists | Scan | the Scanner section below |
 
----
+Add these when the text calls for them:
+- Reference docs, API or config pages, CLI help, release notes, changelogs, migration guides: MANDATORY READ [`doc-types.md`](references/doc-types.md).
+- Landing or product pages, launch or offer emails, social posts and threads: MANDATORY READ [`marketing.md`](references/marketing.md).
+- An argument, explanation, proposal, announcement, or a getting-started page: MANDATORY READ [`landing.md`](references/landing.md).
+- Any piece over about 800 words: MANDATORY READ [`long-form.md`](references/long-form.md) once the drafting checks pass, or during the judgment pass of a review.
 
-## Voice Calibration
+Do NOT load `drafting.md`'s Checks for a review-only request; the catalogue holds the tells. Do NOT load `rewrite.md` when the user wants a report and no new version.
 
-Before drafting or rewriting, ask for a voice sample if the user hasn't provided one.
-For short-form targets (IM, emails under 200 words): skip voice calibration unless the user has already provided a sample.
+## Detect the medium
 
-> "Share 1–3 paragraphs of your own writing that feel most like you. I'll match your
-> sentence rhythm, word choice, and structural habits."
+A destination the user names settles it. Otherwise read the text:
+- docs: code blocks, commands, config keys, numbered steps, option tables, imperatives.
+- creative: a narrator and characters, dialogue in speech marks, lines broken for rhythm.
+- email: a greeting to a named person, an ask, a sign-off and a name.
+- im: a few hundred characters, @mentions, fragments, no greeting.
+- social: hashtags, short lines, a question to the audience at the end.
+- blog: thousands of characters of developed paragraphs under headings.
 
-Analyze the sample for:
-- Sentence length tendency (punchy / analytical / mixed)
-- How they open (claim-first, story-first, data-first, context-first)
-- Punctuation habits (parentheticals, colons, semicolons)
-- Recurring phrases or verbal tics
-- How they end (principle, challenge, open question, action)
-- Words they never use
+Test docs and creative before blog: runbooks and scenes have headings and long paragraphs too. Help centres, UI strings, specs, reports and READMEs are docs; replies, comments and DMs are im; essays, criticism, retrospectives and newsletters are blog; memoir, fiction, verse and scripts are creative. Landing and product pages use the blog rules, launch and offer emails the email rules, both plus `marketing.md`. With mixed signals or none, ask once, listing the six; if asking is impossible, choose, and say how to override it.
 
-**Persisting the profile.** After analyzing a sample, offer to save the result so future sessions skip recalibration: fill in `references/voice-profile-template.md` and write it to `references/voice-profile.md` inside the skill folder (if the folder is read-only, output the completed profile for the user to save). If `references/voice-profile.md` already exists, read it in full before drafting or rewriting — it overrides default conventions (em dash tolerance, quote style, pet phrases, registers). On "learn from this text too": append dated observations to the existing profile; conflicts resolve toward the fresher sample. A profile can never override fact discipline, accessibility, or the NEVER rules.
+## Decisions you make
 
-If no sample and no saved profile: proceed with the default voice — see `references/drafting-core.md` § "Default Voice". For blog, essay, opinion, or personal writing, also see `references/personality-and-soul.md` — a clean default voice can still read as soulless without it. If the text will be published under the user's name, mention that uncalibrated output carries a generic default voice and offer calibration — once per conversation, then drop it.
+- **Draft or review, when unclear.** Ask once. No reply, or no way to ask: draft.
+- **What to ask.** Ask only for a gap that changes the result. Infer for short email and IM.
+- **Edit scope.** Free for humanize and clean-up requests, careful for text that must fit a slot (template, word budget, client deliverable), minimal only on request. Say which when it matters. Bounds are in `rewrite.md`.
+- **Which voice.** The profile if one exists; otherwise the default voice in `drafting.md`. For text going out under the user's own name, note once per conversation that the voice is generic and offer to learn theirs.
+- **Conflicts.** Top wins: (1) truth, safety, accessibility, legal and platform constraints; (2) the user's explicit instruction; (3) the genre's and medium's conventions; (4) checks in this skill; (5) watch lists and heuristics. A user who wants bullets gets bullets.
 
----
+## Four failures to check in every job
 
-## Draft Mode
+These four survive even a clean-looking rewrite.
 
-### Phase 0 — Understand before writing
+1. **Claims with nothing behind them.** Mark every claim of benefit, improvement or quality. Each needs a fact on the page (a figure, a named case, a quote, a source) or an assumption named in the same sentence. Tie it to its evidence, narrow it to what the evidence shows, or cut it and ask the author for the evidence.
+2. **Buried result.** The strongest evidence goes first, before the claims it supports. If a measured result sits mid-paragraph behind generalities, move it to the first sentence and let the generalities go if they add nothing.
+3. **Formula ending.** A closing line that weighs pain against payoff, states the lesson, or recaps the piece is a formula. A balanced verdict such as `The rollout had rough edges, but it paid off.` is the common form. End on the last real point, a limit, or the reader's next action.
+4. **Promise wider than its fact.** Compare each guarantee with the fact under it. "The Hollin sync is end-to-end encrypted" supports a claim about data in transit and at rest; it does not support "your data is never exposed", because an exported file leaves the encryption behind. Cut the promise back to the fact.
 
-Ask before drafting:
-1. What does the reader need to do or feel after reading? *(determines medium and audience fit)*
-2. What would actually surprise this reader — what do they already think they know that's incomplete?
-3. What is the single job of this text — inform, persuade, instruct, entertain, or convert?
-4. What register fits the context — formal, casual, technical, conversational — and will it stay stable?
-5. **Through-line** — one concrete example, case, or consequence that can carry real weight
+## Facts and gaps
 
-If task-oriented: answer or next action goes first.
-If long-form: pick the through-line and one concrete anchor before drafting.
+- Invent nothing: no facts, figures, quotes, names, dates, milestones, motives, thresholds or examples.
+- The text states only what is known. Other unknowns (exit codes, ranges, links, the evidence for a claim) become a short list of questions for the author, after the deliverable.
+- `[ADD: what is missing]`, the only marker, goes in the text only where a sentence cannot stand without the fact (a breaking change that must name the minimum version), or when the user asked for gaps marked. The scanner reports it as DEBRIS, so such text never passes as finished.
+- Never add a section or line whose only content would be a marker, least of all to help output or a reference entry.
+- A rewrite adds no ideas and drops no substance, and is not a fact-check: an unbacked claim may rest on data the author holds.
+- Fixed strings stay byte-identical (the list is in `drafting.md`); edit around them.
+- Keep the source's spelling variety and its date, number and quote styles when consistent. When mixed, choose what its readers expect and tell the user.
 
-Before drafting, ask: what is the one concrete example or consequence that could carry this piece? If you can't name it, you are not ready to draft.
+## Jobs
 
-MANDATORY READ before drafting anything longer than 200 words:
-→ [`references/drafting-core.md`](references/drafting-core.md) — core rules and medium-specific patterns
+**Draft.** Follow `drafting.md`. Show only the text, then any author questions; print the audit only when asked.
+Done when: every item in the Done list of `drafting.md` holds.
 
-For Documentation or Creative targets, also read that channel's rewrite rules before drafting — both suspend defaults that apply everywhere else:
-→ [`references/channel-rules.md`](references/channel-rules.md) § Documentation / § Creative
+**Review.** Follow `review.md`. A report-only request leaves the text untouched.
+Done when: every candidate has a verdict, only confirmed items appear as problems, and the report carries every field `review.md` requires.
 
-Do NOT load `references/ai-patterns-universal.md` during drafting — it is for review only.
+**Rewrite.** Review first, then follow `rewrite.md`. Show the report, then only the final version. When the user asks for the new text alone ("return only the rewrite"), the review stays internal: reply with only the final version, free of markers.
+Done when: the exit rule in `rewrite.md` holds, fixed strings match, and length sits inside the scope's bounds.
 
-### Phase 1 — Draft
+**Voice.** Follow `voice-profile.md`. Offer to save to `.prose/voice.md`; if that path is not writable, hand the user the finished file.
+Done when: every trait carries dated evidence and the user has the profile saved or in hand.
 
-Write to fit the actual context, not an abstract ideal of "good writing."
+## Scanner
 
-Active principles:
-- Each substantial paragraph carries at least one concrete anchor (proper noun, specific number, direct quote, named decision, checkable detail). *For blog, article, and social media. For IM and short email: one anchor per message suffices.*
-- No vague claims: "many", "various", "broad implications", "meaningful changes" fail the anchor test
-- Use plain words; repeat the ordinary word when it is the right word; prefer verbs over nominalizations
-- Keep register stable; match format to medium
-
-### Phase 2 — Revise
-
-MANDATORY: Run required checks after drafting.
-→ [`references/required-checks.md`](references/required-checks.md)
-
-If a shell is available, also run the deterministic scanner on the draft — anti-slop applies to new writing, not just reviews:
-
-```bash
-python3 scripts/slop-scan.py --channel <medium> draft.md
-```
-
-Every script and reference path in this skill is relative to the skill directory, not the working directory. Installed as a plugin, the two are rarely the same: resolve `scripts/slop-scan.py` against the directory this `SKILL.md` was loaded from. Treat "file not found" as a path problem to fix once, not as "no shell" — falling through to the manual layer silently drops the whole deterministic pass.
-
-Fix debris unconditionally. Verify each phrase flag against the false-positive rules before changing it (the flagged word may simply be the right word). Structure notes feed the same judgment as required check 5.
-
-If the piece still feels off after required checks (longer work only):
-→ [`references/long-form-diagnostics.md`](references/long-form-diagnostics.md)
-
-When revision examples would help:
-→ [`references/examples.md`](references/examples.md)
-
----
-
-## Review / Humanize Mode
-
-Do NOT load `references/drafting-core.md` during Review/Humanize Mode — it is for drafting only.
-
-### Step 0 — Auto-detect content type
-
-Classify the channel before running any checks. State the detection at the top of the review.
-
-**Email** — has: subject line / greeting formula (Hi Name, Dear Name) / explicit ask + sign-off structure
-**social media** — has: one-sentence-per-line throughout / hashtags / engagement CTA at end / under 3,000 chars with no headings
-**IM** — has: @mentions / channel refs / casual tone / under 500 chars / no greeting or sign-off
-**Documentation** — has: numbered procedures / imperative step verbs / code blocks, CLI commands, or config keys / API, parameter, or option tables / no first-person narration
-**Creative** — has: dialogue with speech punctuation / scene, stanza, or script structure / narration with named characters / line breaks used for rhythm rather than list structure
-**Blog post** — has: headings / 3,000+ chars of structured prose / multiple developed paragraphs
-
-Check Documentation and Creative before Blog. Both have headings and developed paragraphs, so a runbook or a scene will match the Blog signals too, and Blog is the wrong default for either.
-
-If one channel matches clearly: state the detection and proceed.
-If ambiguous (signals conflict or none fire): ask — "What format is this? Blog post, social media, Email, IM, Documentation, or Creative?" Do not proceed until answered.
-
-### Step 1 — AI pattern scan
-
-**Deterministic pass first.** If a shell is available, save the text to a file and run:
+Build the script path from this skill's own folder. A plugin install keeps that folder apart from the user's project, so a path relative to the project fails. A missing-file error means fix the path once; it does not prove there is no shell.
 
 ```bash
-python3 scripts/slop-scan.py --channel <detected> file.md
+python3 <skill-dir>/scripts/slop-scan.py --channel <medium> [--profile <project-root>/.prose/voice.md] FILE...
 ```
 
-Channel names map to flag values: Blog post → `blog`, social media → `social`, Email → `email`, IM → `im`, Documentation → `docs`, Creative → `creative`. Each channel suppresses the rules its medium legitimately breaks, so passing the wrong one produces both false positives and missed tells.
+- `--channel` takes the detected medium (default `blog`). The wrong value raises false alarms and misses real tells.
+- `--profile` applies the ids under `## Scanner allowances` as `--allow` does. Copy ids exactly as printed (`category:rule`), never from memory.
+- Write pasted text to a temp file outside the project with the file-writing tool, so the scanner's line numbers point at locations you can report; echo and heredocs alter backticks, `$` and quotes. No file write: use stdin. Fenced code blocks and inline code spans are skipped.
+- DEBRIS: fix, always; channel and `--allow` never hide it. FLAG: verify, then fix or keep with a one-line reason. NOTE: a structure measure for judgment.
+- Exit `0` clean or notes only, `1` FLAGs, `2` DEBRIS or a usage error; check stderr before treating `2` as DEBRIS. Exit `0` says nothing about quality, and no scan can tell who wrote a text.
+- No shell, or no `python3`: walk the catalogue's literal triggers by hand.
 
-The scanner reports mechanical tells (debris, formula phrases, typography) and structure metrics (sentence monotony, uniform paragraphs, uniform confidence, aphorism budget, anaphora runs, ordinal-labelled paragraphs, coined concept labels, verbatim duplication) with stable, repeatable output. Pass `--allow <rule-id>` for anything the voice profile or medium legitimately permits. No shell: apply `references/formula-watchlist.md` manually as the mechanical layer.
+## When a step goes wrong
 
-**Judgment pass second.** MANDATORY READ — universal markers first:
-→ [`references/ai-patterns-universal.md`](references/ai-patterns-universal.md)
-
-Then load channel-specific markers:
-→ [`references/ai-patterns-channels.md`](references/ai-patterns-channels.md)
-
-Apply universal markers to ALL content. Apply channel-specific markers only for the detected type.
-List every flagged item — scanner hits and judgment flags — with the exact quote and its location.
-
-### Step 2 — Adversarial verification
-
-Every flag from Step 1 must survive a defense before it enters the report. For each flag, argue the strongest case that it is a FALSE POSITIVE, using the "What NOT to Flag" rules in `ai-patterns-universal.md`:
-
-- Is the phrase inside a quotation, title, proper name, or an example being discussed rather than used?
-- Is it plainly the right word here, appearing once, with no cluster of other tells around it?
-- Is it a medium convention (structure in docs, salutations in email) or explicitly allowed by the voice profile?
-- Is the "structural" flag actually the correct shape for this genre (spec, runbook, reference page)?
-
-Verdict per flag: **CONFIRMED** (the defense fails) or **DISMISSED** (one-line reason). Only confirmed flags proceed. Debris hits (chat artifacts, placeholders, tracking fragments) are always confirmed — there is no legitimate use.
-
-This step exists to protect real prose: over-editing text that was fine is as much a failure as missing a tell.
-
-### Step 3 — Originality check
-
-Flag if the content:
-- Could have been written by anyone with a search engine (no earned authority, no specific experience)
-- Has no firsthand experience, customer story, or concrete evidence anywhere
-- Makes the same point twice without adding depth
-- Recycles industry framing ("the future of X is Y")
-- Missing the "only I could write this" factor
-
-social media extra: flag product plugs dressed as lessons; personal stories with fortune-cookie takeaways.
-
-### Step 4 — Score
-
-MANDATORY READ for scoring dimensions per channel:
-→ [`references/channel-rules.md`](references/channel-rules.md)
-
-Provide a one-sentence justification for each score.
-If AI-Likeness is low but the substance dimension is also low — Domain Credibility (blog/social), Clarity (email/IM), Task Completion (documentation), or Restraint (creative) — flag explicitly. Content is clean but hollow.
-
-### Step 5 — Structured review report
-
-MANDATORY READ for report structure:
-→ [`references/review-report-template.md`](references/review-report-template.md)
-
-Report confirmed flags only; state the count of dismissed flags in one line.
-
-### Step 6 — Rewrite
-
-Pick the edit scope first (choose yourself if the user didn't state one; say which you chose if it matters):
-
-- **Free edit** (default for "humanize this") — empty phrases get deleted, not reworded; length may shrink noticeably.
-- **Careful edit** (the text must fill a slot: client document, fixed format) — structure survives; length stays within 80–110% of the original.
-- **Minimal edit** (on explicit request only) — touch only unambiguous AI constructions.
-
-Universal rewrite rules:
-1. Never add ideas not in the original; never remove substance
-2. Replace every flagged AI phrase with natural language
-3. Vary sentence length: mix short punchy lines with longer analytical ones
-4. Replace generic openings with a specific hook (story, data point, contrarian claim)
-5. Replace summary conclusions with a challenge, principle, or open question
-6. Break uniform paragraph rhythm: some short, some long
-7. If concrete examples are missing: leave `[ADD SPECIFIC EXAMPLE FROM YOUR EXPERIENCE]` — never invent
-8. Editing is not fact-checking: a claim the text doesn't support isn't necessarily false — the author may have data beyond the text. Soften the wording to what the text can carry, or flag that the public version needs receipts. Do not silently delete the claim as unverified.
-
-**Channel exceptions to rules 3–6.** These four are prose-rhythm rules and two channels do not want them:
-
-- **Documentation** — do not vary sentence length, break paragraph rhythm, replace an opening with a hook, or turn a closing summary into an open question. Uniform shape is what makes a procedure followable, and a spec that ends on a provocation has failed. Rules 1, 2, 7, and 8 still apply.
-- **Creative** — rule 5 inverts: a closing line that states the piece's meaning is the tell, so cut it rather than replacing it with a principle or a challenge. Rules 3 and 6 are the writer's call, not yours.
-
-For blog, essay, opinion, or personal writing (not encyclopedic, technical, legal, or reference content):
-MANDATORY READ → [`references/personality-and-soul.md`](references/personality-and-soul.md) — removing AI patterns produces clean prose; this section is what makes it sound like someone.
-
-MANDATORY READ for channel-specific rewrite rules:
-→ [`references/channel-rules.md`](references/channel-rules.md)
-
-**Elimination loop.** A single rewrite pass is not the end state. Iterate until the text survives both a deterministic check and an adversarial one, up to 3 rounds:
-
-1. **Rewrite** applying the confirmed flags and the rules above.
-2. **Re-scan** — run `scripts/slop-scan.py` on the rewrite (same `--allow` set). Any debris = fix immediately. Any new phrase hits = fix or justify.
-3. **Prosecute** — switch sides: argue the strongest case that the rewrite is still AI-generated. Check specifically against the second-order tells in `references/ai-patterns-universal.md` § Part 5 — a cleanup pass tends to produce them: uniform confidence, an aphoristic close on every paragraph, "That's not X. That's Y.", no slack anywhere, performative vulnerability (an admission that costs the writer nothing), and manufactured suspense standing in for the hooks you just deleted. Cite the evidence in one line each.
-4. If the prosecution has a case, fix and repeat from 2. If it doesn't, or after 3 rounds, stop.
-
-Exit criteria: scanner reports 0 debris; remaining scanner flags each have a one-line justification (medium convention or voice profile); the prosecution can no longer point at a cluster of tells. List any accepted exceptions. Present only the final rewrite after the review report, not the intermediate drafts.
-
-### Step 7 — Self-update
-
-After every review, compare new flags against patterns already in the skill. For each novel pattern:
-1. Is it specific enough to illustrate with a concrete example? If not, skip it.
-2. Is it universal or channel-specific? Add to the correct reference file.
-3. Do not duplicate existing rules.
-
-Also watch your own rewrites for replacement tics: any substitute phrase this skill has used across three or more texts has become a marker itself. Add it to the second-order list in `references/formula-watchlist.md` and stop using it — a worn phrase is rarely fixed by a fresher phrase; it is fixed by leading with the substance.
-
-When a novel pattern is mechanical (a literal phrase or typography artifact), also add a rule for it to `scripts/slop-scan.py` so future scans catch it deterministically. Structural or judgment-dependent patterns go in the reference files only.
-
-To add a pattern: attempt to edit the reference file directly. If editing is not available in this context, output the proposed addition as a fenced code block for the user to paste manually.
-
-Report to user:
-```
-## Skill Update
-- [X] new pattern(s) added: [list each + reference file, or "⚠ paste manually — file editing unavailable"]
-- [ ] no new patterns found this review
-```
-
-### Tuning
-
-Common adjustments after a first review:
-
-| Problem | Fix |
-|---------|-----|
-| Wrong channel detected | Re-run Step 0; state the correct channel; reload only that channel's rules |
-| Runbook or scene detected as Blog | Re-run Step 0 checking Documentation and Creative first; both share Blog's heading and paragraph signals |
-| Rewrite changed ideas | Revert substance changes; keep only delivery edits from Step 6 rules |
-| Scores feel off | Ask which dimension feels wrong; re-read only that dimension in `channel-rules.md` and recalibrate |
-| Voice profile too generic | Request a more representative sample; re-run Voice Calibration before rewriting |
-| Legitimate phrase keeps getting flagged | Record it in the voice profile; pass the matching `--allow <rule-id>` to the scanner from then on |
-| Rewrite feels over-scrubbed | Re-run Step 2 on your own edits — dismissed flags should have been left alone |
-| Rewrite sounds staged rather than clean | Re-run required check 14; keep at most one suspense frame, analogy frame, or self-posed question in the whole piece |
-
----
+- Medium was wrong: detect again and load only that medium's section.
+- The scanner errors on an argument: read its usage line, correct the call, rerun it; only then fall back to the manual pass and say so.
+- A rewrite went wrong (ideas changed, sound prose scrubbed, result sounds staged): use the recovery table in `rewrite.md`.
+- The user disputes a score: ask which judgment, and revisit only that one.
 
 ## NEVER
 
-- **NEVER optimize for "sounding human" or "beating detectors"**
-  **Instead:** Write for the actual context — medium, audience, reader need.
-  **Why:** Both goals produce worse writing. Good context fit reads as human as a side effect.
+- **NEVER invent a fact, figure, quote, example or milestone to fill a gap**
+  **Instead:** state what is known and ask the author; mark only a fact the text cannot stand without.
+  **Why:** a reader shrugs off a cliché but trusts a fabricated fact, so the fake does more harm; a marked text cannot ship until a person fills the gap.
 
-- **NEVER invent specificity to avoid sounding generic**
-  **Instead:** Use fewer verified facts rather than many guessed ones; leave `[VERIFY]` placeholders.
-  **Why:** Specificity theater (invented milestones, synthetic quotes, suspiciously exact claims) fails fact-checks and breaks trust faster than vagueness. An invented specific does more damage than a cliché: readers discount a cliché as filler, but they believe an invented fact.
+- **NEVER restate an unbacked claim in softer words and treat it as fixed**
+  **Instead:** tie it to its evidence, narrow it to what the evidence shows, or cut it and add a question to the author's list.
+  **Why:** this is the failure that survives an otherwise clean rewrite; the claim still asks for trust and now looks edited.
 
-- **NEVER invent norms or thresholds**
-  **Instead:** Every "healthy", "strong", "well within range", or "realistic" needs a named baseline — a plan, a prior period, a cost floor, an industry benchmark — or it goes.
-  **Why:** An unfounded threshold ("as long as churn stays under 3%, the model holds") reads as analysis but is fabrication; no voice profile or user preference can override this.
+- **NEVER end on a verdict, lesson or recap line**
+  **Instead:** stop at the last real point, or end on a limit or the reader's next action.
+  **Why:** endings keep their formula after the rest of the text is clean, and a reader judges the whole piece by its last line.
 
-- **NEVER inject slang, forced asides, typos, or artificial sentence-length targets to break regularity**
-  **Instead:** Natural variety comes from the relationship between thoughts, not from alternating lengths by formula.
-  **Why:** Programmatic variation is as recognizable as programmatic regularity.
+- **NEVER plant typos, slang, staged doubt, broken grammar or lengths alternated by rule to seem human**
+  **Instead:** let variety come from how the thoughts relate.
+  **Why:** props make the text worse for its reader and prove nothing about who wrote it; fit is the target.
 
-- **NEVER remove needed headings, lists, descriptive links, or caveats to "sound less AI-written"**
-  **Instead:** Preserve accessibility and usability; make text less structured only when the medium genuinely calls for it.
-  **Why:** Removing structure to pass a vibe check makes text less useful, not more human.
+- **NEVER delete warnings, sources, follow-up actions, steps, headings or descriptive link text to look less machine-made**
+  **Instead:** fix the wording around them; reduce structure only when the medium asks for it.
+  **Why:** those parts carry the reader's task, so cutting them trades content for appearance.
 
-- **NEVER run long-form diagnostics before required checks**
-  **Instead:** Run `references/required-checks.md` first; escalate to diagnostics only when checks pass but the piece still feels off.
-  **Why:** Running diagnostics on a draft that hasn't passed required checks produces false positives — diagnostics are calibrated to identify structural problems, not surface-level errors. Running them first treats symptoms as disease.
+- **NEVER pass `--allow` for a rule just to clear a hit**
+  **Instead:** allow only ids that the profile or the medium licenses, and give the reason.
+  **Why:** the allow set carries into every later round and every later scan, so a convenience allowance hides that tell everywhere.
 
-- **NEVER add ideas to a rewrite that weren't in the original**
-  **Instead:** Preserve every argument; change only the delivery.
-  **Why:** The user owns the ideas; the skill owns the execution.
-
-- **NEVER apply channel-specific rules from the wrong channel**
-  **Instead:** Load only the section for the detected channel in `ai-patterns-channels.md`.
-  **Why:** social media hooks, email structure, and IM brevity rules conflict — wrong-channel rules corrupt the rewrite.
-
-- **NEVER apply Blog or social media rules to fiction, poetry, or scripts**
-  **Instead:** Detect the Creative channel and load its rules; the em-dash prohibition and the rule-of-three flag are suspended inside dialogue and verse.
-  **Why:** The dash marks interrupted speech and nothing else does that job. Stripping it from dialogue, or breaking a deliberate triad in a poem, damages the writing in the name of cleaning it.
-
-- **NEVER rewrite code, commands, identifiers, product names, legal text, or quoted material**
-  **Instead:** Edit the prose around a fixed string and leave the string exactly as found; if one genuinely must change, say so in your response rather than changing it silently.
-  **Why:** These are not prose. A watched word inside a command is part of the command, and editing it breaks the thing it names or misquotes the person who said it. See required check 12.
-
-- **NEVER change spelling variety, date format, or punctuation convention the source held consistently**
-  **Instead:** Keep en-GB spelling in an en-GB piece; keep the source's date and number formats. Where the source was inconsistent, pick what its audience expects and say which you picked.
-  **Why:** Consistency is evidence of a deliberate choice. Silently Americanising a British writer is an unrequested edit that signals carelessness about everything else in the rewrite.
-
-- **NEVER match voice from a sample written in a different register than the target content**
-  **Instead:** Before applying a voice profile, verify the sample's register (blog, casual, technical) matches the output medium.
-  **Why:** A casual social media voice applied to formal documentation produces a register mismatch that undermines both the content and the author's credibility.
+- **NEVER overwrite the user's file, the profile or this skill's own files unasked**
+  **Instead:** return text inline or as a sibling file; offer profile changes; give proposed skill changes as a patch.
+  **Why:** installs may be read-only, a silent self-edit makes each user's copy drift, and an overwritten source cannot be compared against.

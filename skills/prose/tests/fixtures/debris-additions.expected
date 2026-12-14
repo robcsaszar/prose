@@ -1,0 +1,12 @@
+debris-additions.md:3: [DEBRIS/unread:citation-debris] 'utm_source=copilot.com' — strip the tool markup, then check the claim it was attached to
+debris-additions.md:4: [DEBRIS/unread:citation-debris] 'utm_source=claude.ai' — strip the tool markup, then check the claim it was attached to
+debris-additions.md:6: [DEBRIS/unread:citation-debris] 'contentReference[' — strip the tool markup, then check the claim it was attached to
+debris-additions.md:7: [DEBRIS/unread:citation-debris] '[attached_file:' — strip the tool markup, then check the claim it was attached to
+debris-additions.md:7: [DEBRIS/unread:citation-debris] 'grok_card' — strip the tool markup, then check the claim it was attached to
+debris-additions.md:9: [DEBRIS/unread:placeholder] 'INSERT_LOGO_URL' — fill the blank with the real value or cut the sentence
+debris-additions.md:9: [DEBRIS/unread:placeholder] 'PASTE_API_KEY_HERE' — fill the blank with the real value or cut the sentence
+debris-additions.md:9: [DEBRIS/unread:placeholder] '[add your bio here]' — fill the blank with the real value or cut the sentence
+debris-additions.md:11: [DEBRIS/unread:cutoff] 'As an AI language model, I' — delete the remark about being a model; give a real as-of date if it matters
+debris-additions.md:13: [FLAG/unread:help-offer] 'Is there anything else I can help you with?' — an assistant's sign-off unless a person really offers more help; usually delete it
+debris-additions.md: summary — 9 debris, 1 flags, 0 structure notes
+exit=2

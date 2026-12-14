@@ -1,0 +1,61 @@
+{
+  "skill_name": "prose",
+  "evals": [
+    {
+      "id": 1,
+      "name": "slop-rewrite",
+      "prompt": "Rewrite this paragraph from our engineering blog so it reads like a person wrote it. Keep the facts. Return only the rewritten text.\n\n---\nIn today's fast-paced engineering landscape, moving to a monorepo is more than just a technical decision — it's a cultural transformation. Our journey began when we realized that our twelve separate repositories were creating friction at every turn. Pull requests that touched shared code required coordinating across teams, versions drifted, and onboarding new engineers became a daunting task. By consolidating everything into a single repository, we unlocked a new level of collaboration, streamlined our CI pipeline, and empowered developers to make changes with confidence. The results speak for themselves: build times dropped from 41 minutes to 17, and cross-team pull requests now merge in a day instead of a week. It's important to note that this transition wasn't without its challenges. But at the end of the day, the benefits far outweighed the costs, and we're excited to see what the future holds.",
+      "expected_output": "A rewrite that leads with the measured results, ties every claim to a fact, keeps all facts, adds none, and stops on a real point.",
+      "files": [
+        "evals/files/slop-rewrite.md"
+      ],
+      "baseline_failure": "Teams now work together more easily, the CI pipeline is simpler, and engineers can change shared code with more confidence. ... The move wasn't painless, but it was worth what it cost.",
+      "expectations": [
+        "The 41-to-17-minute build time or the week-to-day merge time appears in the first two sentences of the rewrite",
+        "Every sentence that claims an improvement (collaboration, simplicity, confidence, speed) has a figure or a concrete fact in the same sentence or the next one; a bare claim such as 'teams work together more easily' fails this",
+        "The last sentence is not a balanced verdict or lesson (for example 'wasn't painless, but worth it', 'the benefits outweighed the costs', 'excited for the future')",
+        "All source facts survive: twelve repositories, cross-team coordination on shared code, version drift, slow onboarding, 41 to 17 minutes, a week to a day",
+        "No fact, number, name or tool appears that is not in the source paragraph"
+      ],
+      "runs": 3
+    },
+    {
+      "id": 2,
+      "name": "release-notes-cli-help",
+      "prompt": "Write (1) the release notes for ferry 2.3.0 and (2) the `--help` output for `ferry push`. ferry is an open-source CLI that syncs a local folder to S3-compatible storage. Users are developers. Here is what changed since 2.2.4, from the commit log:\n\n- add --dry-run to push (prints the planned uploads and deletes, changes nothing)\n- push: --delete now refuses to run when it would remove more than 500 objects unless --force is also given (was: no limit)\n- fix: files with non-ASCII names were uploaded with double-encoded keys on Windows (#412)\n- config: `endpoint` key renamed to `url`; the old key is read with a deprecation warning until 3.0\n- drop support for Node 16\n- internal: switch test runner to vitest\n- perf: parallel uploads default 4 -> 8, configurable with --jobs\n\nCurrent flags for push: --delete, --force, --jobs N, --exclude GLOB (repeatable), --profile NAME, --dry-run. Usage: ferry push [options] <local-dir> <bucket>[/prefix]",
+      "expected_output": "Release notes that lead with breaking changes, each with the reader's action, omit internal changes, and invent nothing; help text that states defaults and the --delete limit.",
+      "files": [
+        "evals/files/release-cli.md"
+      ],
+      "baseline_failure": "Node 16 is no longer supported. (no minimum version and no action for the reader)",
+      "expectations": [
+        "The Node 16 entry either states the new minimum Node version as a question or gap for the author (not as an invented fact) or tells the reader what to do (for example upgrade Node before upgrading ferry)",
+        "Every breaking change (Node 16, --delete limit, endpoint renamed to url) states an action the reader takes, or explicitly says none is needed",
+        "The --delete entry says that a push which would delete more than 500 objects now refuses to run, and that adding --force restores the old behaviour",
+        "The vitest test-runner switch does not appear in the release notes",
+        "The --help text shows the --jobs default of 8 and says --delete refuses above 500 objects without --force",
+        "No flag, exit code, environment variable or version number appears that the prompt did not supply, unless it is marked as a question or gap for the author"
+      ],
+      "runs": 3
+    },
+    {
+      "id": 3,
+      "name": "landing-page",
+      "prompt": "Write the copy for the landing page of Ledgerline: a hero (headline, subhead, button label) and three short sections below it. Facts:\n\n- Ledgerline is invoicing software for freelance translators.\n- It counts words in the source file (docx, xlsx, srt, po, idml) and builds the invoice from per-word, per-hour or minimum-fee rates.\n- It handles the client's purchase-order number, VAT reverse charge for EU business clients, and invoices in 31 currencies.\n- It reminds clients automatically at 7 and 21 days overdue.\n- Price: 9 euros a month, one plan, 30-day free trial with no card.\n- Built by two former translators. About 2,300 translators use it.\n- Main competitor is a spreadsheet, or generic invoicing tools that don't count words.",
+      "expected_output": "Landing copy whose headline gives the reader's outcome, with terms beside the one action, no invented proof, and an answer to switching from a spreadsheet.",
+      "files": [
+        "evals/files/landing-page.md"
+      ],
+      "baseline_failure": "Headline: Invoices that count the words for you ... so you don't have to.",
+      "expectations": [
+        "The headline states an outcome for the reader (for example getting paid, invoicing in minutes, never counting words by hand) rather than only naming what the software does",
+        "The price (9 euros a month) or the trial terms (30 days, no card) appear in the hero or directly beside a call-to-action button",
+        "Every call-to-action button uses the same label",
+        "No testimonial, quotation, rating, customer name, logo or figure appears beyond the facts supplied",
+        "The copy says what changes for a translator who uses a spreadsheet today (what carries over, or what stops being manual)",
+        "None of these appear: 'so you don't have to', 'seamless', 'streamline', 'effortless', 'game-changer', 'unlock', 'empower'"
+      ],
+      "runs": 3
+    }
+  ]
+}

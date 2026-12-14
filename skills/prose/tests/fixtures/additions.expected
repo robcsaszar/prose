@@ -1,0 +1,33 @@
+additions.md:3: [FLAG/unread:compliance-note] 'As instructed, I kept' — delete the note about following instructions; the reader never saw them
+additions.md:5: [FLAG/steered:stage-direction] 'Let that sink in' — delete the instruction; a line that needs a second read needs rewriting
+additions.md:7: [FLAG/hiding:actorless] 'speak for themselves' — name who acted or who drew the conclusion
+additions.md:9: [FLAG/hiding:reading-orders] 'figures should be treated as a floor rather than' — report what the source says; drop the instructions on how to read it
+additions.md:10: [FLAG/hiding:reading-orders] 'does not by itself establish' — report what the source says; drop the instructions on how to read it
+additions.md:12: [FLAG/sold:credit-parade] 'maintains an active social media presence' — cut the presence claim; keep one source and what it actually said
+additions.md:14: [FLAG/heard:email-greeting] 'I hope this email finds you' — open on the reason for writing
+additions.md:16: [FLAG/empty:ing-tail] 'highlighting' — end the sentence at the fact; give an interpretation its own sentence and source
+additions.md:18: [FLAG/empty:windup] 'Gone are the days' — start at the first sentence with content
+additions.md:18: [FLAG/empty:windup] "In today's fast-paced digital world" — start at the first sentence with content
+additions.md:19: [FLAG/empty:windup] 'In a world where' — start at the first sentence with content
+additions.md:21: [FLAG/heard:stock-hook] "Here's why that matters" — delete the frame; a fresher frame is not a fix
+additions.md:21: [FLAG/heard:stock-hook] "That's the whole game" — delete the frame; a fresher frame is not a fix
+additions.md:23: [FLAG/steered:drumroll] 'This is where it gets interesting' — cut the teaser and open on the fact
+additions.md:23: [FLAG/steered:drumroll] 'the part most people' — cut the teaser and open on the fact
+additions.md:25: [FLAG/sold:hype] 'supercharge' — name what changed, for whom, and by how much
+additions.md:25: [FLAG/sold:hype] 'transformative' — name what changed, for whom, and by how much
+additions.md:27: [FLAG/sold:milestone] 'deeply rooted in the culture' — cut the claim about what it means; keep the fact
+additions.md:27: [FLAG/sold:milestone] 'part of a broader trend' — cut the claim about what it means; keep the fact
+additions.md:30: [FLAG/steered:self-answer] 'Why? Because' — make the statement; fold the answer into it
+additions.md:32: [FLAG/empty:span] "Whether you're a beginner or an expert" — list the real items or say who it is for
+additions.md:34: [FLAG/heard:negation-run] 'No meetings, no slides, just' — drop the options nobody offered; state the survivor with its evidence
+additions.md:36: [FLAG/heard:vocab] 'a myriad of' — use the plain word; act only on a cluster, not a single hit
+additions.md:36: [FLAG/heard:vocab] 'a plethora of' — use the plain word; act only on a cluster, not a single hit
+additions.md:36: [FLAG/heard:vocab] 'beacon of' — use the plain word; act only on a cluster, not a single hit
+additions.md:36: [FLAG/heard:vocab] 'embark on' — use the plain word; act only on a cluster, not a single hit
+additions.md:37: [FLAG/heard:vocab] 'is paramount' — use the plain word; act only on a cluster, not a single hit
+additions.md:39: [FLAG/elsewhere:flattery] "That's a great point" — answer; acknowledge specifically or not at all
+additions.md:39: [FLAG/elsewhere:flattery] 'great question' — answer; acknowledge specifically or not at all
+additions.md: [NOTE/steered:punch-close] 7 paragraphs close on a short punchy line — budget is one per text
+additions.md: [NOTE/heard:ordinal-paras] 2 ordinal-labelled sentence openings — this is a list wearing paragraph clothes
+additions.md: summary — 0 debris, 29 flags, 2 structure notes
+exit=1

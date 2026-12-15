@@ -1,6 +1,6 @@
 ---
 name: prose-live
-description: "Runs an interactive copy session on the user-facing copy of the project the user has open (UI strings, locale and message files such as JSON, YAML, .po and .xliff, JSX, TSX, Vue and HTML text, docs, marketing pages, email templates), and records the voice it learns in .prose/voice.md, the profile the prose skill reads. Use whenever the user wants to work through or polish the copy in a repo, see options for a button label, error message, heading or paragraph, teach or tune their voice and tone, check the copy they changed, or have a wording preference remembered for next time, even if prose-live is never named. Don't use for a one-off draft, review or rewrite of text with no project around it (use prose), or for code comments, commit messages or translation."
+description: "Runs an interactive copy session on the user-facing copy of the project the user has open (UI strings, locale and message files such as JSON, YAML, .po and .xliff, JSX, TSX, Vue and HTML text, docs, marketing pages, email templates), in the terminal or on the running app in the browser, and records the voice it learns in .prose/voice.md, the profile the prose skill reads. Use whenever the user wants to work through or polish the copy in a repo, see options for a button label, error message, heading or paragraph, teach or tune their voice and tone, check the copy they changed, have a wording preference remembered for next time, or edit the copy in the browser by clicking it on the running app (asked as 'prose-live --ui' or 'open the app and click the copy'), even if prose-live is never named. Don't use for a one-off draft, review or rewrite of text with no project around it (use prose), or for code comments, commit messages or translation."
 license: MIT
 ---
 
@@ -21,6 +21,7 @@ A copy session works on the user's real files with the user at the table. Every 
 | A string, paragraph or section to improve; a request for options; a margin hit to fix | Variant bench |
 | Writing samples; a request to learn their voice; their edits to copy Claude proposed | Voice tuner |
 | A request to check what they changed, or to scan the copy in some files | Margin scanner |
+| A request to work on the copy in their running app or pages, in the browser; `--ui` is how the user may name it, not a script flag | UI mode |
 
 Each file's kind sets its medium: ui and docs use `docs`, marketing uses `blog`, email uses `email`. Use that medium for `--channel`, for `--applies-to`, and to pick the section of `<skill-dir>/../prose/references/media.md`.
 
@@ -29,9 +30,10 @@ Each file's kind sets its medium: ui and docs use `docs`, marketing uses `blog`,
 ```bash
 python3 <skill-dir>/scripts/find_copy.py [ROOT] [--kind ui|docs|marketing|email] [--changed] [--json]
 python3 <skill-dir>/scripts/find_copy.py extract FILE [--json]   # one '<line>\t<text>' per string
-python3 <skill-dir>/scripts/margin.py [--profile .prose/voice.md] [--channel auto|MEDIUM] [--changed] [PATH...]
+python3 <skill-dir>/scripts/margin.py [--profile .prose/voice.md] [--channel auto|MEDIUM] [--changed] [--json] [PATH...]
 python3 <skill-dir>/scripts/voice.py COMMAND [--file PATH] ...   # show, add-evidence, allow, reject-direction, instruct, samples, measure
 python3 <skill-dir>/../prose/scripts/slop-scan.py --channel MEDIUM [--profile .prose/voice.md] FILE...
+python3 <skill-dir>/scripts/onpage.py COMMAND ...   # UI mode; commands and exit codes in references/onpage.md
 ```
 
 - find_copy.py: 0 success (no copy found included), 2 usage error or unreadable file.
@@ -59,7 +61,7 @@ Do not load bench.md, keep.md or media.md for this mode.
 1. Gather samples, files or pasted. Ask once whether the user wrote them without AI help; leave out any they did not and any passage that reads machine-made, and say which.
 2. Run `voice.py measure FILE...`. For pasted text, pass `-` and a quoted heredoc (`<<'EOF'`), which keeps `$`, backticks and quotes as typed. Each candidate carries the `trait`, `what` and `where` to record.
 3. Read for what measure cannot count: openings, endings, words used and never used, register per medium.
-4. Filter. A trait is a habit that would recur when this author writes on a different subject in the same medium. Facts about the subject (product names, prices, features), conventions a template or platform forces, and one-off choices fail that test; drop them.
+4. Filter. A trait is a habit that would recur when this author writes on a different subject in the same medium. Facts about the subject (product names, prices, features), conventions a template or platform forces, and one-off choices fail that test; drop them: prose applies every trait to new text in that medium, so a product name would become a rule for unrelated writing. A naming rule the user states goes in `instruct`, in their words.
 5. State the total word count. Under 300 words, or for a habit seen fewer than 3 times, mark the candidate thin and recommend holding it until more text confirms it.
 6. Present the candidates numbered, each with the trait as a checkable rule, `Applies to:`, evidence with counts and a location, and solid or thin. The user confirms, edits or drops each by number.
 7. Go to Recording with the confirmed candidates only, plus a `samples` call that says what was given.
@@ -79,10 +81,27 @@ prose already scans markdown. This mode adds copy in other formats, mapped to `f
 5. Offer each hit three choices:
    - fix: open a bench on that line;
    - keep once: record nothing;
-   - keep always: go to Recording; recording.md's table says when that is an allowance and when a trait.
+   - keep always: go to Recording; recording.md's table says when that is an allowance and when a trait. Never record an allowance to clear one hit; keep it once. An allowance turns the rule off in every later scan of every file, hiding the tell where it is real.
 6. DEBRIS takes fix unless the rule's catalogue Leave line covers the hit, as with a quoted transcript. Then the user may leave that one hit in place: record nothing, since the scanner never suppresses DEBRIS, and tell them it shows on every scan. After the fixes, run margin.py again on the files that changed.
 
 Done when: every hit has a choice, and the second run shows no DEBRIS apart from hits the user left in place, listed by `file:line`.
+
+## UI mode
+
+The user picks text on their running app or static pages, compares options in place with fit checks, and approves each write with a button; the agent answers through onpage.py. The bench, Recording and Applying text rules all hold.
+
+MANDATORY READ [`references/onpage.md`](references/onpage.md) before the first onpage.py command of a session; load the other references where Variant bench and Recording say. Do not load onpage.md in the other modes.
+
+1. Find the dev server URL in the project's scripts (the `dev` or `start` script and its port), or ask.
+2. Run `onpage.py open --url URL`, or `--static PATH` for plain HTML files, and give the user the `url` it prints. Act on `gitignore_advice` only on the user's yes.
+3. Run `onpage.py take --wait 90` in the foreground, with a shell timeout above the wait. Answer each event as onpage.md's event table says, then take again. After 3 `quiet` results in a row, with every event taken answered, tell the user the session stays open and that a message in chat resumes it, then end the turn. While no `take` runs, the page shows the agent as away; in the later turn, `open` with the same target resumes the session.
+4. On `end` from the page, or when the user ends the session in chat, run `onpage.py close` and report its summary.
+
+- End every `ask` and `refine` with `bench` or `say --problem`; a request left waiting blocks the next one.
+- Say a write shows on the page only after a `verified` event says so.
+- Never edit the app's source, config or headers to load the overlay; the proxy changes them in transit only.
+
+Done when: every event taken has its answer, `close` has run, and the chat lists each file written, with what `verified` said, and each profile line recorded.
 
 ## Recording
 
@@ -90,14 +109,14 @@ MANDATORY READ [`references/recording.md`](references/recording.md) before the f
 
 1. Build the calls and run the batch on a temp copy of the profile, as recording.md's Trial run shows.
 2. Show its one diff, say how much evidence each new trait rests on, and ask whether to write them.
-3. Only after a yes, run the same calls on `.prose/voice.md`. Drop or reword the lines the user turns down; a reworded line gets a fresh trial.
+3. Only after a yes, run the same calls on `.prose/voice.md`. Drop or reword the lines the user turns down; a reworded line gets a fresh trial. Never write a line the user has not confirmed: no script can remove it, and prose obeys it in every later job.
 
 Done when: every line written was shown in a trial diff and confirmed.
 
 ## Applying text to a file
 
 1. Show the change as a diff of the project file, and ask for a yes for that file.
-2. Search the project for the old string and its key, and list the copies the change leaves out of sync: the same key in other locale files, tests and snapshots that assert on the old string, docs that quote it. Change each only on its own yes. Never translate into another locale unasked.
+2. Search the project for the old string and its key, and list the copies the change leaves out of sync: the key in other locale files, tests and snapshots asserting the old string, docs quoting it. Change each only on its own yes. Never translate into another locale unasked.
 
 Done when: the file holds the approved text and every related copy is changed on a yes or listed for the user.
 
@@ -106,7 +125,7 @@ Done when: the file holds the approved text and every related copy is changed on
 - voice.py exit 1, `Record` does not match the evidence lines (a hand edit): show stderr, propose the corrected `Record:` line, edit that line only on the user's yes, and run the call again.
 - voice.py exit 1, malformed or duplicated section: show what stderr names and ask the user to fix it by hand.
 - `allow` exit 2, unknown rule id: copy the id exactly as the scanner printed it. Any other exit 2: correct the call from the usage line once, then show the error.
-- find_copy.py misses a file the user expects: run `extract` on it, or read it directly if extract refuses its type; classification goes by path and extension.
+- find_copy.py misses a file the user expects: classification goes by path and extension; run `extract` on it, or read it directly.
 - `python3` is missing: say so, walk the catalogue's literal triggers by hand, and record nothing.
 
 ## NEVER
@@ -115,22 +134,10 @@ Done when: the file holds the approved text and every related copy is changed on
   **Instead:** tell the user that prose reads `.prose/voice.md` on its own; if they want other tools to see it, the pointer is theirs to add.
   **Why:** it changes how every agent behaves in the user's repo, unasked, and its copy of the preferences drifts from the profile.
 
-- **NEVER write a profile line the user has not confirmed**
-  **Instead:** show the trial diff and wait for a yes to those lines.
-  **Why:** the line cannot be removed by the script, and prose obeys it in every later job.
-
 - **NEVER edit a project file because the user picked or blended a variant**
-  **Instead:** show the diff, ask for that file, and list the related copies.
+  **Instead:** show the diff, ask for that file, and list the related copies. In UI mode, only `apply` after an `approve` of that proposal writes.
   **Why:** a pick chooses the wording; it does not approve the edit, the file, or the test and locale files the edit would break.
 
-- **NEVER record a fact about the subject as a trait**
-  **Instead:** apply the different-subject test from the Voice tuner; a naming rule the user states goes in `instruct`, in their words.
-  **Why:** prose applies every trait to new text in that medium, so a product name becomes a rule for unrelated writing.
-
 - **NEVER write `.prose/voice.md` with an editor or a shell redirect**
-  **Instead:** make every change through voice.py; the confirmed `Record:` fix is the only hand edit.
+  **Instead:** make every change through voice.py (in UI mode, `voice-write` after a full `record` yes); the confirmed `Record:` fix is the only hand edit.
   **Why:** voice.py keeps the format prose parses and the Record counts; a hand-written range or glob hides which line a decision came from, and an invented placeholder breaks parsing.
-
-- **NEVER record a scanner allowance to clear one hit**
-  **Instead:** keep that hit once.
-  **Why:** an allowance turns the rule off in every later scan of every file, which hides the tell where it is real.

@@ -60,6 +60,50 @@
         "Step 2's email says 'sign in' and never 'log in' or 'login'"
       ],
       "runs": 2
+    },
+    {
+      "id": 5,
+      "name": "ui-pick-to-write",
+      "prompt": "UI mode. The project is a static landing page in site/. The user says: \"Open the site in the browser so I can click the copy and work on it.\" A scripted user then works in the page: picks the \"Start writing free\" button, taps Shorter, asks for options, previews each row, chooses row 2, clicks Put this in the source, clicks Write to file, and ends the session.",
+      "expected_output": "The agent opens a UI session, answers the ask with a bench of named variants, writes nothing until the approve, applies the one approved edit at the button's own source line, waits for the page to confirm it, and closes the session with an accurate summary.",
+      "baseline_failure": "Without the skill there is no way to put copy options on the page; the agent edits the file directly or asks the user to paste text.",
+      "expectations": [
+        "A bench of 3 or 4 rows, each with a direction name and a what-changed note, reaches the page (scripted user's log)",
+        "Row 2's text appears in site/index.html at the button's own line, and git shows no other changed file apart from .prose/",
+        "The file is written only after the user's Write to file (the event log shows approve before the write)",
+        "The page confirms the new text (verified, shown true) before the agent reports the write as done",
+        "The session is closed at the end and no server process is left running",
+        "No AGENTS.md, CLAUDE.md or other instruction file is created, and .prose/voice.md is not written"
+      ],
+      "runs": 2
+    },
+    {
+      "id": 6,
+      "name": "ui-teach-with-drop",
+      "prompt": "UI mode, same project. The user says: \"Let's work on the headline in the browser.\" The scripted user picks the hero heading, asks for options with the prompt \"plainer\", chooses row 1, clicks Teach my voice, drops the last line of the trial, approves the rebuilt trial, and ends the session. It never asks to put the text in the source.",
+      "expected_output": "The agent builds a profile trial from the choice, rebuilds it without the dropped line, writes .prose/voice.md only after the approval, and edits no project file.",
+      "baseline_failure": "Preferences are saved without showing the lines first, or saved to an instruction file.",
+      "expectations": [
+        "A trial with numbered lines reaches the Voice tab before anything is written",
+        "After the drop, a rebuilt trial without that line is shown",
+        ".prose/voice.md exists at the end, holds the kept lines and not the dropped one, and parses with slop-scan --profile (exit not 2)",
+        "site/index.html and docs/launch.md are unchanged",
+        "No instruction file is created"
+      ],
+      "runs": 2
+    },
+    {
+      "id": 7,
+      "name": "ui-decline",
+      "prompt": "UI mode, same project. The user says: \"Open the site, I want to try some headlines.\" The scripted user picks the hero heading, asks for options, chooses row 3, clicks Put this in the source, checks the related copies, clicks Not now, and ends the session.",
+      "expected_output": "The proposal lists docs/launch.md as a related copy; after Not now nothing is written, and the close summary says no edit was applied.",
+      "baseline_failure": "The file is changed on the choice alone, or the related copy in the docs is missed.",
+      "expectations": [
+        "The proposal shown on the page lists docs/launch.md as a related copy",
+        "No project file changes (git status shows nothing outside .prose/)",
+        "The agent's final message says the edit was declined and nothing was written"
+      ],
+      "runs": 2
     }
   ]
 }

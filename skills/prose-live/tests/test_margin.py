@@ -208,5 +208,63 @@ class Margin(unittest.TestCase):
             self.assertIn("no copy files to scan", err)
 
 
+class MarginJson(unittest.TestCase):
+    """--json and --blocks, added for the on-page mode; the text output above is unchanged."""
+
+    def test_json_matches_text_hits(self):
+        import json
+        with TempProject() as root:
+            text, _, code_t = run(MARGIN, cwd=root)
+            out, err, code_j = run(MARGIN, "--json", cwd=root)
+            self.assertEqual(err, "")
+            self.assertEqual(code_t, code_j)
+            data = json.loads(out)
+            got = sorted(f"{f['path']}:{h['line']}: [{h['severity']}/{h['rule']}]"
+                         for f in data["files"] for h in f["hits"])
+            want = sorted(re.match(r"^(\S+ \[[^\]]+\])", l).group(1)
+                          for l in text.splitlines() if re.match(r"^\S+:\d+: \[", l))
+            self.assertEqual(got, want)
+            self.assertEqual(data["totals"]["flags"], 5)
+            self.assertEqual(data["totals"]["files"], 6)
+
+    def test_blocks_give_offsets(self):
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            blocks = write(tmp, "b.json", "")
+            blocks.write_text(json.dumps([
+                {"id": "b1", "text": "Seamlessly sync your notes."},
+                {"id": "b2", "text": "Saved.\n  I hope   this helps!"},
+                {"id": "b3", "text": "A plain sentence."}]), encoding="utf-8")
+            out, err, code = run(MARGIN, "--json", "--blocks", str(blocks), "--channel", "docs",
+                                 cwd=tmp)
+            self.assertEqual(code, 2, err)
+            data = json.loads(out)
+            by = {b["id"]: b["hits"] for b in data["blocks"]}
+            self.assertEqual([(h["rule"], h["start"], h["end"]) for h in by["b1"]],
+                             [("sold:promo", 0, 10)])
+            hit = by["b2"][0]
+            self.assertEqual(hit["severity"], "DEBRIS")
+            self.assertEqual("Saved.\n  I hope   this helps!"[hit["start"]:hit["end"]],
+                             "I hope   this helps")
+            self.assertEqual(by["b3"], [])
+            self.assertEqual(snapshot(tmp), {"b.json": snapshot(tmp)["b.json"]})
+
+    def test_blocks_usage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = write(tmp, "b.json", "[]")
+            for args in (["--blocks", str(p)], ["--json", "--blocks", str(p), "--channel", "auto"],
+                         ["--json", "--blocks", str(p), "docs"]):
+                out, err, code = run(MARGIN, *args, cwd=tmp)
+                self.assertEqual(code, 2, args)
+
+    def test_offsets_absent(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("margin_mod", MARGIN)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        self.assertEqual(mod.offsets("one two", "three"), (None, None))
+        self.assertEqual(mod.offsets("one\n two", "one two"), (0, 8))
+
+
 if __name__ == "__main__":
     unittest.main()

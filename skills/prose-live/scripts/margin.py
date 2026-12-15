@@ -9,10 +9,18 @@ directly. Never writes to project files; the only write is the temporary
 file, which is removed afterwards.
 
 Usage:
-    margin.py [--profile FILE] [--channel auto|MEDIUM] [--changed] PATH...
+    margin.py [--profile FILE] [--channel auto|MEDIUM] [--changed] [--json] PATH...
         PATH is a file or a folder (default: the current folder). A folder
         stands for every copy file find_copy.py lists under it. --changed
         keeps only files changed against HEAD plus untracked files.
+    margin.py --blocks FILE --json [--channel MEDIUM] [--profile FILE]
+        FILE is JSON, [{"id": "b1", "text": "..."}]: blocks of text taken
+        from a page. They are scanned as one temporary markdown document,
+        one block per paragraph, with --channel (default docs; auto is not
+        accepted). Each hit gets the character offsets (start, end) of the
+        first occurrence of its match in the block's text, compared after
+        whitespace normalisation, or null offsets when the match cannot be
+        found literally.
 
 Channel. With --channel auto (the default) each file is scanned with the
 channel for its kind: ui -> docs, docs -> docs, marketing -> blog,
@@ -34,6 +42,15 @@ Output, grouped by file (sorted by path):
     path: summary - KIND, channel C: D debris, F flags, N notes
 and a last line with the totals.
 
+--json prints the same results as one JSON object instead:
+    {"files": [{"path", "kind", "channel", "hits": [{"line", "severity",
+    "rule", "match", "hint"}], "notes": [{"rule", "note"}]}], "totals":
+    {"files", "debris", "flags", "notes"}}
+With --blocks:
+    {"blocks": [{"id", "hits": [{"severity", "rule", "match", "hint",
+    "start", "end"}]}], "totals": {"blocks", "debris", "flags"}}
+Structure notes are dropped for blocks, as for extracted files.
+
 The scanner is prose's scripts/slop-scan.py, found at
 <this script's folder>/../../prose/scripts/slop-scan.py; prose must be
 installed alongside prose-live.
@@ -44,6 +61,8 @@ only), 1 phrase or typography hits, 2 debris present or usage error
 """
 
 import argparse
+import ast
+import json
 import os
 import re
 import subprocess
@@ -215,6 +234,84 @@ def collect(paths, changed):
     return sorted(found.items())
 
 
+def plain_match(match):
+    """The scanner prints a match as a Python literal; return the text itself."""
+    try:
+        value = ast.literal_eval(match)
+        return value if isinstance(value, str) else match
+    except (ValueError, SyntaxError):
+        return match
+
+
+def read_blocks(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except OSError as e:
+        raise UsageError(f"cannot read {path}: {e.strerror}")
+    except ValueError as e:
+        raise UsageError(f"{path} is not JSON: {e}")
+    if not isinstance(data, list) or not all(
+            isinstance(b, dict) and isinstance(b.get("id"), str) and isinstance(b.get("text"), str)
+            for b in data):
+        raise UsageError(f'{path} must be a JSON array of {{"id": "...", "text": "..."}}')
+    return data
+
+
+def offsets(text, match):
+    """Character span of match in text, whitespace-insensitive; (None, None) if absent."""
+    words = match.split()
+    if not words:
+        return None, None
+    m = re.search(r"\s+".join(re.escape(w) for w in words), text)
+    return (m.start(), m.end()) if m else (None, None)
+
+
+def scan_blocks(blocks, channel, profile):
+    """Hits per block, mapped back from one temporary markdown document."""
+    strings = [{"line": i + 1, "text": " ".join(b["text"].split())} for i, b in enumerate(blocks)]
+    strings = [s for s in strings if s["text"]]
+    text, line_map = build_temp(strings)
+    out = [{"id": b["id"], "hits": []} for b in blocks]
+    if not strings:
+        return out, 0
+    with tempfile.TemporaryDirectory(prefix="prose-live-") as tmp:
+        name = os.path.join(tmp, "blocks.md")
+        with open(name, "w", encoding="utf-8") as f:
+            f.write(text)
+        proc = run_scanner(name, channel, profile)
+    if proc.returncode == 2 and "DEBRIS/" not in proc.stdout:
+        msg = proc.stderr.strip().splitlines()
+        raise UsageError("slop-scan.py failed on the blocks: " + (msg[-1] if msg else "no message"))
+    hits, _notes = parse_output(proc.stdout, name, line_map)
+    for line, sev, rule, match, hint in sorted(hits, key=lambda h: (h[0] or 0, h[2], h[3])):
+        if not line or not 1 <= line <= len(blocks):
+            continue  # a whole-document hit belongs to no block
+        idx = line - 1
+        value = plain_match(match)
+        start, end = offsets(blocks[idx]["text"], value)
+        out[idx]["hits"].append({"severity": sev, "rule": rule, "match": value, "hint": hint,
+                                 "start": start, "end": end})
+    return out, proc.returncode
+
+
+def main_blocks(args):
+    if not args.json:
+        raise UsageError("--blocks needs --json")
+    if args.channel == "auto":
+        raise UsageError("--blocks takes a named --channel, not auto")
+    if args.paths or args.changed:
+        raise UsageError("--blocks takes no PATH and no --changed")
+    channel = args.channel or "docs"
+    blocks = read_blocks(args.blocks)
+    out, code = scan_blocks(blocks, channel, args.profile)
+    debris = sum(1 for b in out for h in b["hits"] if h["severity"] == "DEBRIS")
+    flags = sum(1 for b in out for h in b["hits"] if h["severity"] != "DEBRIS")
+    print(json.dumps({"blocks": out, "totals": {"blocks": len(blocks), "debris": debris,
+                                                "flags": flags}}, ensure_ascii=False))
+    return 2 if debris else (1 if flags else 0)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="margin.py", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -222,10 +319,13 @@ def main(argv=None):
                     help="files or folders to scan (default: .)")
     ap.add_argument("--profile", metavar="FILE",
                     help="voice profile passed to slop-scan.py --profile")
-    ap.add_argument("--channel", default="auto", choices=("auto",) + MEDIA,
-                    help="scanner channel; auto picks one per file from its kind")
+    ap.add_argument("--channel", default=None, choices=("auto",) + MEDIA,
+                    help="scanner channel; auto (the default) picks one per file from its kind")
     ap.add_argument("--changed", action="store_true",
                     help="only files changed against HEAD, plus untracked files")
+    ap.add_argument("--json", action="store_true", help="print one JSON object instead of text")
+    ap.add_argument("--blocks", metavar="FILE",
+                    help="scan page text blocks from a JSON file (needs --json)")
     args = ap.parse_args(argv)
     paths = args.paths or ["."]
 
@@ -233,17 +333,29 @@ def main(argv=None):
         scanner_path()
         if args.profile:
             check_profile(args.profile)
+        if args.blocks:
+            return main_blocks(args)
         files = collect(paths, args.changed)
         if not files:
+            if args.json:
+                print(json.dumps({"files": [], "totals": {"files": 0, "debris": 0, "flags": 0,
+                                                          "notes": 0}}))
             print("no copy files to scan", file=sys.stderr)
             return 0
         worst = 0
         totals = [0, 0, 0]
         blocks = []
+        records = []
         for path, kind in files:
-            channel = args.channel if args.channel != "auto" else KIND_CHANNEL.get(kind, "docs")
+            channel = args.channel if args.channel not in (None, "auto") \
+                else KIND_CHANNEL.get(kind, "docs")
             hits, notes, code = scan_file(path, kind, channel, args.profile)
             worst = max(worst, code)
+            records.append({"path": path, "kind": kind, "channel": channel,
+                            "hits": [{"line": line, "severity": sev, "rule": rule,
+                                      "match": plain_match(match), "hint": hint}
+                                     for line, sev, rule, match, hint in hits],
+                            "notes": [{"rule": rule, "note": msg} for rule, msg in notes]})
             lines = []
             for line, sev, rule, match, hint in hits:
                 loc = f"{path}:{line}" if line else path
@@ -258,6 +370,13 @@ def main(argv=None):
             lines.append(f"{path}: summary - {kind or 'unclassified'}, channel {channel}: "
                          f"{d} debris, {fl} flags, {len(notes)} notes")
             blocks.append("\n".join(lines))
+        if args.json:
+            print(json.dumps({"files": records, "totals": {"files": len(files),
+                                                           "debris": totals[0],
+                                                           "flags": totals[1],
+                                                           "notes": totals[2]}},
+                             ensure_ascii=False))
+            return worst
         print("\n\n".join(blocks))
         print(f"\ntotal: {len(files)} files, {totals[0]} debris, {totals[1]} flags, "
               f"{totals[2]} notes")

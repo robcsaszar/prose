@@ -64,7 +64,7 @@ A line counts for its trait unless `--against` is passed.
 
 When a pick contradicts a settled trait, say so before recording, and ask whether the trait is narrower than its heading (one context, one medium). If it is, propose a new, narrower trait for the new evidence; the old lines stay where they are.
 
-When showing the trial diff for a new trait, say what it rests on: "This trait rests on one choice. prose follows it in docs from the next job. Write it?"
+When showing the trial diff for a new trait, say what it rests on: "This trait rests on one choice. prose follows it in docs from the next job; the bench holds it fixed once it has at least 2 for and more for than against. Write it?"
 
 ## Example
 

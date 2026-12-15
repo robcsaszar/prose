@@ -1,0 +1,7 @@
+app:
+  title: Quillbox
+  signup:
+    heading: Create your account
+    cta: "Start writing"
+  footer:
+    note: 'It''s free'

@@ -728,13 +728,13 @@
     const b = h('div', { class: 'box ' + cls });
     b.style.left = rect.left + 'px'; b.style.top = rect.top + 'px';
     b.style.width = Math.max(0, rect.width) + 'px'; b.style.height = Math.max(0, rect.height) + 'px';
-    if (label) b.append(h('span', { class: 'tag', text: label }));
+    if (label) { b.append(h('span', { class: 'tag', text: label })); if (rect.top < 28) b.classList.add('flip'); }
     return b;
   }
 
-  const marks = { hover: null, hoverLabel: '', pick: null, ok: null, okLabel: '', kb: null };
-  const hoverLayer = h('div'), pickLayer = h('div'), lineLayer = h('div'), shieldLayer = h('div');
-  layer.append(lineLayer, pickLayer, hoverLayer, shieldLayer);
+  const marks = { hover: null, hoverLabel: '', pick: null, ok: null, okLabel: '', kb: null, cmp: false, flash: null };
+  const hoverLayer = h('div'), pickLayer = h('div'), lineLayer = h('div'), shieldLayer = h('div'), veilLayer = h('div');
+  layer.append(lineLayer, pickLayer, veilLayer, hoverLayer, shieldLayer);
   const XFRAME = 'This frame comes from another site; its text cannot be picked.';
   const shields = new Map();
   // Pointer events over a cross-origin frame never reach this document, so
@@ -770,12 +770,22 @@
     clear(hoverLayer); clear(pickLayer);
     const el = marks.kb || marks.hover;
     if (el && el.isConnected) hoverLayer.append(box('hover', el.getBoundingClientRect(), marks.hoverLabel));
-    if (marks.pick && marks.pick.isConnected) pickLayer.append(box('picked', marks.pick.getBoundingClientRect()));
+    if (marks.pick && marks.pick.isConnected) pickLayer.append(box('picked' + (marks.cmp ? ' cmp' : ''), marks.pick.getBoundingClientRect()));
     if (marks.ok && marks.ok.isConnected) pickLayer.append(box('ok', marks.ok.getBoundingClientRect(), marks.okLabel));
+    if (marks.flash) {
+      const vh = window.innerHeight;
+      for (const e of marks.flash) {
+        if (!e.isConnected) continue;
+        const r = e.getBoundingClientRect();
+        if (r.bottom >= 0 && r.top <= vh && r.width) pickLayer.append(box('flash', r));
+      }
+    }
     drawShields();
     drawLines();
+    placeVeil();
   }
   let drawLines = () => {};
+  let placeVeil = () => {};
   let hitsDirty = () => {};
   window.addEventListener('scroll', schedule, { capture: true, passive: true });
   window.addEventListener('resize', schedule, { passive: true });
@@ -884,6 +894,20 @@
     host.toggleAttribute('data-picking', on);
     schedule();
   }
+
+  // Focus rings are for the keyboard. After a pointer press, focus that the script moves (into
+  // the dock, to the bench, back to the pill) keeps no ring until a key is pressed; a shortcut
+  // with Ctrl or Cmd and a lone modifier key leave the mode as it is. Registered before the
+  // pick-mode listeners, which stop these events.
+  let pointerMode = false;
+  const modeEls = [];
+  function inputMode(p, force) {
+    if (p === pointerMode && !force) return;
+    pointerMode = p;
+    for (const el of modeEls) el.classList.toggle('ptr', p);
+  }
+  window.addEventListener('pointerdown', () => inputMode(true), true);
+  window.addEventListener('keydown', (e) => { if (!e.ctrlKey && !e.metaKey && !/^(Shift|Alt|Control|Meta|AltGraph|CapsLock)$/.test(e.key)) inputMode(false); }, true);
 
   function swallow(e) {
     if (!pickMode.on) return false;
@@ -1160,6 +1184,7 @@
       case 'bench':
         if (mine(m.pick)) {
           const wasRefine = S.phase === 'refining';
+          veilEnd(true);
           S.phase = 'bench'; S.taken = false;
           setBench(m, wasRefine || !!S.bench);
           announce((S.bench.rows.length - 1) + ' options; use arrow keys to preview');
@@ -1169,6 +1194,7 @@
         }
         break;
       case 'say':
+        S.veilDone = true; veilEnd(false);
         say(m.text || '', m.level === 'problem' ? 'problem' : 'info');
         if (m.level === 'problem' && mine(m.pick) && /^(asked|writing|refining)$/.test(S.phase || '')) {
           S.phase = S.phase === 'refining' ? 'bench' : 'located';
@@ -1180,6 +1206,7 @@
         if (mine(m.pick)) { S.place = { status: 'ambiguous', candidates: m.candidates || [] }; S.placeAsked = true; announce('Choose where this text lives.'); }
         break;
       case 'proposal':
+        S.veilDone = true; veilEnd(false);
         S.proposals[m.proposal] = Object.assign(S.proposals[m.proposal] || {}, m, { phase: 'proposed' });
         announce('Proposal ready: ' + (m.file || '') + (m.line ? ':' + m.line : ''));
         if (!S.pick || m.pick === S.pick.id) { S.tab = 'text'; openDock(); }
@@ -1258,6 +1285,7 @@
 
   function resetPickState() {
     stopPreview();
+    veilStop();
     S.bench = null; S.fit = {}; S.active = null; S.held = null; S.flipped = false; S.edits = {}; S.editing = null; S.refining = null;
     S.decided = null; S.place = null; S.pendingPlace = null; S.phase = null; S.taken = false; S.placeAsked = false;
   }
@@ -1475,6 +1503,8 @@
   // ---------- previews from the dock
 
   function stopPreview() {
+    S.holding = null;
+    marks.cmp = false;
     if (S.remote) S.remote.postMessage({ prose: 'op', op: 'restore', id: 'x' }, ORIGIN);
     pvStop();
     if (S.narrowView && NF.el && NF.el.contentWindow) NF.el.contentWindow.postMessage({ prose: 'op', op: 'restore', id: 'x' }, ORIGIN);
@@ -1490,7 +1520,13 @@
 
   function showRow(n) {
     S.active = n;
-    const text = n == null ? null : rowText(n);
+    marks.cmp = n != null && n !== 0;
+    pushPreview(n == null ? null : rowText(n));
+    save();
+  }
+
+  function pushPreview(text) {
+    if (V.ending) veilStop();
     if (S.remote) {
       S.remote.postMessage({ prose: 'op', id: 'x', ...opMsg('preview', { text }) }, ORIGIN);
     } else if (S.block && S.block.isConnected && S.flat) {
@@ -1503,13 +1539,462 @@
       NF.ready.then(() => NF.el.contentWindow.postMessage({ prose: 'op', id: 'x', ...opMsg('preview', { text }) }, ORIGIN));
     }
     schedule();
-    save();
   }
 
   ui = {
     say: (t, l) => say(t, l),
-    previewLost: () => { S.active = null; render(); },
+    previewLost: () => { S.active = null; if (S.holding != null) S.holdLost = true; S.holding = null; render(); },
   };
+
+  // While a diff for the chosen option waits for its answer, the page keeps showing that
+  // option. Approve keeps it until the write lands (the reload shows the file); decline,
+  // cancel or a new request put the current text back.
+  function holdText() {
+    const d = S.decided;
+    if (!d || d.text == null || !S.pick || !S.pick.id || !/^(variant|edited)$/.test(d.choice) || S.holdLost) return null;
+    const open = Object.values(S.proposals).some((p) => p.pick === S.pick.id && !p.revert && /^(proposed|approved|stale)$/.test(p.phase || (p.diff ? 'proposed' : '')));
+    return open ? d.text : null;
+  }
+  function syncHold() {
+    const t = holdText();
+    if (t != null) {
+      if (S.active != null) return; // the reader is looking through the rows
+      const shown = S.remote ? S.holding === t : !!(pv && pv.row === t);
+      if (!shown && (S.remote || (S.block && S.block.isConnected && S.flat))) { pushPreview(t); S.holding = t; }
+    } else if (S.holding != null) {
+      if (S.active == null) stopPreview();
+      S.holding = null;
+    }
+  }
+
+  // ---------- page tone: the cover and deck follow the page's own light or dark
+
+  let toneCtx = null;
+  function rgbaOf(c) {
+    if (!toneCtx) { const cv = document.createElement('canvas'); cv.width = cv.height = 1; toneCtx = cv.getContext('2d', { willReadFrequently: true }); }
+    toneCtx.clearRect(0, 0, 1, 1);
+    toneCtx.fillStyle = '#000';
+    toneCtx.fillStyle = c;
+    toneCtx.fillRect(0, 0, 1, 1);
+    const d = toneCtx.getImageData(0, 0, 1, 1).data;
+    return [d[0], d[1], d[2], d[3] / 255];
+  }
+  function pageTone() {
+    for (const el of [document.body, document.documentElement]) {
+      if (!el) continue;
+      const c = rgbaOf(css(el).backgroundColor);
+      if (c[3] <= 0.5) continue;
+      const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+      return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]) > 0.4 ? 'light' : 'dark';
+    }
+    return null;
+  }
+  function applyTone() {
+    if (dead) return;
+    const t = pageTone();
+    if (t) host.setAttribute('data-tone', t); else host.removeAttribute('data-tone');
+    if (V.deck) { deckColours(); deckKick(); }
+  }
+  host.setAttribute('data-tone', 'light');
+  const toneObs = new MutationObserver(() => applyTone());
+  const schemeMQ = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+  // ---------- the working veil: covers the pick while the agent writes or refines
+
+  const BIG_PIECE = 400; // px: a picked box wider or taller than this gets text hairlines, not the deck
+  const MAX_HAIRLINES = 40;
+  const SWEEP_MS = 1800;
+  const motionMQ = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const still = () => !!(motionMQ && motionMQ.matches);
+  const veil = h('div', { class: 'veil', hidden: true });
+  const vLines = h('div', { class: 'hls' });
+  const vChip = h('span', { class: 'vchip' });
+  const vCap = h('span', { class: 'vcap' });
+  const vTop = h('div', { class: 'vtop' }, [vChip]);
+  const deckCv = h('canvas', { class: 'deck', width: '1', height: '1' });
+  const plate = h('div', { class: 'vplate', hidden: true });
+  // the sheen and the hairlines are clipped to the veil; the chip and caption sit outside it
+  add(veil, [h('div', { class: 'vclip' }, [h('div', { class: 'sheen' }), vLines]), vTop, vCap]);
+  veilLayer.append(veil, plate);
+  const V = { on: false, kind: 'ask', count: 0, arrived: 0, n: null, slot: 0, t0: 0, big: false, lines: [], boxW: 0, boxH: 0, raf: 0, tick: null, end: null, deck: null, ending: false };
+
+  function veilStart(kind, count, n) {
+    veilStop();
+    if (!S.block || !S.block.isConnected || S.remote) return;
+    const r = S.block.getBoundingClientRect();
+    const rows = S.bench ? S.bench.rows.filter((x) => x.n !== 0).map((x) => x.n) : [];
+    const refine = kind === 'refine';
+    const total = refine ? Math.max(1, rows.length) : Math.max(1, count);
+    Object.assign(V, { on: true, kind, count: total, n, slot: refine ? Math.max(0, rows.indexOf(n)) : 0, arrived: refine ? total - 1 : 0, t0: Date.now(), big: r.width > BIG_PIECE || r.height > BIG_PIECE, ending: false });
+    veil.classList.toggle('big', V.big);
+    if (V.big) vTop.append(vCap); else veil.append(vCap);
+    if (V.big) { deckCv.remove(); V.deck = null; measureHairlines(); } else deckInit();
+    V.tick = setInterval(veilCaption, 1000);
+    veilCaption();
+    schedule();
+  }
+
+  // work ended: with arrivals, the cards land (or the lines fill) for a moment first
+  function veilEnd(landed) {
+    if (!V.on || V.ending) return;
+    if (!landed) { veilStop(); return; }
+    V.ending = true;
+    V.arrived = V.count;
+    clearInterval(V.tick);
+    veilCaption();
+    if (V.deck) deckStates(); else hairlinesFull();
+    V.end = setTimeout(veilStop, still() ? 500 : 900);
+  }
+
+  function veilStop() {
+    clearTimeout(V.end); clearInterval(V.tick);
+    if (V.raf) cancelAnimationFrame(V.raf);
+    V.raf = 0; V.on = false; V.ending = false; V.deck = null; V.plateIdx = null; V.plateKey = ''; V.plateAt = null; V.chipKey = '';
+    veil.hidden = true; plate.hidden = true;
+    clear(vLines); V.lines = [];
+  }
+
+  function veilCaption() {
+    if (!V.on) return;
+    const s = Math.floor((Date.now() - V.t0) / 1000);
+    const parts = [];
+    if (V.kind === 'refine') {
+      parts.push('refining option ' + V.n);
+      if (s <= 10) parts.push('other options untouched');
+    } else {
+      parts.push('writing ' + V.count + (V.count === 1 ? ' option' : ' options'));
+      if (!V.big) parts.push(V.arrived + ' of ' + V.count);
+    }
+    if (s > 10 && !V.ending) parts.push(s + ' s');
+    const t = parts.join(' \u00b7 ');
+    vCap.textContent = t.charAt(0).toUpperCase() + t.slice(1);
+    vChip.textContent = V.arrived + ' of ' + V.count;
+  }
+
+  placeVeil = () => {
+    if (!V.on) return;
+    const el = S.block;
+    const vw = document.documentElement.clientWidth || window.innerWidth, vh = window.innerHeight;
+    const r = el && el.isConnected ? el.getBoundingClientRect() : null;
+    const L = r ? Math.max(0, r.left) : 0, T = r ? Math.max(0, r.top) : 0;
+    const W = r ? Math.min(vw, r.right) - L : 0, H = r ? Math.min(vh, r.bottom) - T : 0;
+    if (W < 2 || H < 2) { veil.hidden = true; plate.hidden = true; return; }
+    veil.hidden = false;
+    veil.style.left = L + 'px'; veil.style.top = T + 'px'; veil.style.width = W + 'px'; veil.style.height = H + 'px';
+    if (V.big) {
+      if (Math.abs(r.width - V.boxW) > 1 || Math.abs(r.height - V.boxH) > 1) measureHairlines();
+      vLines.style.transform = 'translate(' + (r.left - L) + 'px,' + (r.top - T) + 'px)';
+      chipSpot(L, T, W, H, vw, vh);
+      return;
+    }
+    deckPlace(L, T, W, H, vw, vh);
+  };
+
+  // ---- hairlines: one per rendered line of text, at its baseline
+
+  const ascCache = new Map();
+  function ascentShare(el) {
+    const s = css(el), f = s.font || (s.fontWeight + ' ' + s.fontSize + ' ' + s.fontFamily);
+    if (ascCache.has(f)) return ascCache.get(f);
+    if (!canvasCtx) canvasCtx = document.createElement('canvas').getContext('2d');
+    canvasCtx.font = f;
+    const m = canvasCtx.measureText('Hg');
+    const a = m.fontBoundingBoxAscent, d = m.fontBoundingBoxDescent;
+    const v = a > 0 && d >= 0 ? a / (a + d) : 0.8;
+    ascCache.set(f, v);
+    return v;
+  }
+
+  function measureHairlines() {
+    const el = S.block, r = el.getBoundingClientRect();
+    V.boxW = r.width; V.boxH = r.height;
+    const rows = [], rg = document.createRange();
+    const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n && rows.length < 4000; n = tw.nextNode()) {
+      if (!/\S/.test(n.data) || !n.parentElement) continue;
+      const share = ascentShare(n.parentElement);
+      rg.selectNodeContents(n);
+      for (const b of rg.getClientRects()) {
+        if (b.width < 1 || b.height < 1) continue;
+        const base = b.top + b.height * share;
+        // one rendered line: centres closer than half the shorter box (tall glyph boxes of
+        // neighbouring lines overlap when the line height is tight, so overlap is not enough)
+        const mid = (b.top + b.bottom) / 2;
+        const row = rows.find((x) => Math.abs(mid - (x.top + x.bottom) / 2) < Math.min(b.height, x.bottom - x.top) / 2);
+        if (row) { row.left = Math.min(row.left, b.left); row.right = Math.max(row.right, b.right); row.top = Math.min(row.top, b.top); row.bottom = Math.max(row.bottom, b.bottom); row.base = Math.max(row.base, base); }
+        else rows.push({ left: b.left, right: b.right, top: b.top, bottom: b.bottom, base });
+      }
+    }
+    rows.sort((a, z) => a.top - z.top);
+    const step = Math.ceil(rows.length / MAX_HAIRLINES) || 1;
+    clear(vLines);
+    V.lines = rows.filter((x, i) => i % step === 0).map((x) => {
+      const d = h('div', { class: 'hl' });
+      d.style.left = (x.left - r.left) + 'px'; d.style.top = Math.round(x.base - r.top) + 'px'; d.style.width = (x.right - x.left) + 'px';
+      vLines.append(d);
+      return d;
+    });
+    V.lineT0 = performance.now();
+    if (still() || V.ending) hairlinesFull(); else if (!V.raf) V.raf = requestAnimationFrame(hairlineFrame);
+  }
+  function hairlinesFull() { for (const d of V.lines) d.style.transform = 'scaleX(1)'; }
+  // one line after another, left to right, each over the sheen's time; then again
+  function hairlineFrame(now) {
+    V.raf = 0;
+    if (!V.on || !V.big || V.ending) return;
+    if (still()) { hairlinesFull(); return; }
+    const n = V.lines.length, t = (now - V.lineT0) % ((n + 0.5) * SWEEP_MS);
+    V.lines.forEach((d, i) => { d.style.transform = 'scaleX(' + Math.min(1, Math.max(0, (t - i * SWEEP_MS) / SWEEP_MS)).toFixed(3) + ')'; });
+    V.raf = requestAnimationFrame(hairlineFrame);
+  }
+
+  // ---- the deck: an isometric tray of index cards, one per option asked for
+
+  const CW = 64, CARD_H = 46, THICK = 1.6, CR = 3, LIFT = 16, HOVER = 8;
+  const POSE = { pending: [42, 0], active: [14, LIFT], landed: [0, 0] };
+  const RULES = [[30, 50, 44, 30], [24, 46, 52, 22], [36, 52, 38, 46], [28, 40, 52]];
+  const proj = (x, y, z) => [(x - y) * 0.7071, (x + y) * 0.35355 - z * 0.866];
+  const ease = (t) => 1 - Math.pow(1 - t, 4);
+
+  function roundRect(x0, y0, x1, y1, r) {
+    const out = [];
+    const corner = (cx, cy, a0) => { for (let k = 0; k <= 5; k++) { const a = (a0 + k * 18) * Math.PI / 180; out.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } };
+    corner(x0 + r, y0 + r, 180); corner(x1 - r, y0 + r, 270); corner(x1 - r, y1 - r, 0); corner(x0 + r, y1 - r, 90);
+    return out;
+  }
+  function hull(pts) {
+    const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lo = [], up = [];
+    for (const q of p) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+    for (const q of p.reverse()) { while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+    return lo.slice(0, -1).concat(up.slice(0, -1));
+  }
+  // a point on card i, at (u along its width, v up its face, w behind it) in its pose
+  function cardPt(c, u, v, w) {
+    const a = c.th * Math.PI / 180, sn = Math.sin(a), cs = Math.cos(a);
+    return proj(u, c.y - v * sn - w * cs, v * cs + c.lf - w * sn);
+  }
+
+  function deckInit() {
+    const n = V.count, sp = n > 1 ? Math.min(16, Math.max(9, 62 / (n - 1))) : 0;
+    const back = -9, front = (n - 1) * sp + 9 + 34;
+    const rimB = roundRect(-7, back, CW + 7, front, 7);
+    const pts = [];
+    for (const [x, y] of rimB) pts.push(proj(x, y, 0), proj(x, y, 5));
+    const D = { cards: [], hull: hull(pts), rim: roundRect(-5, back + 2, CW + 5, front - 2, 5).map(([x, y]) => proj(x, y, 5)), w: 0, s: 1 };
+    for (let i = 0; i < n; i++) {
+      const c = { i, y: (n - 1 - i) * sp, th: 42, lf: 0, from: null, to: null, start: 0, state: 'pending', mix: 0, mixFrom: 0, mixTo: 0, mixStart: 0, act: 0 };
+      D.cards.push(c);
+      for (const [th, lf] of [[0, LIFT + HOVER], [14, LIFT + HOVER], [42, 0]]) {
+        const t = { y: c.y, th, lf };
+        for (const [u, v] of [[0, 0], [CW, 0], [0, CARD_H], [CW, CARD_H]]) pts.push(cardPt(t, u, v, 0), cardPt(t, u, v, THICK));
+      }
+    }
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    Object.assign(D, { x0: x0 - 5, y0: y0 - 5, bw: x1 - x0 + 10, bh: y1 - y0 + 10 });
+    D.A = D.bw / D.bh;
+    V.deck = D;
+    deckColours();
+    deckStates(true);
+  }
+
+  function deckColours() {
+    const cs = getComputedStyle(host), g = (k) => cs.getPropertyValue(k).trim();
+    V.deck.col = { paper: g('--paper'), strong: g('--d-strong'), mid: g('--d-mid'), faint: g('--d-faint'), accent: g('--accent'), ink: g('--on-accent') };
+  }
+
+  // what each card should be now: landed when arrived, the next one active, the rest waiting
+  function deckStates(jump) {
+    const D = V.deck;
+    if (!D) return;
+    const now = performance.now();
+    let first = -1;
+    for (const c of D.cards) {
+      let st;
+      if (V.kind === 'refine') st = V.ending || c.i !== V.slot ? 'landed' : 'active';
+      else st = c.i < V.arrived ? 'landed' : c.i === V.arrived ? 'active' : 'pending';
+      if (st === c.state && !jump) continue;
+      if (first < 0) first = c.i;
+      c.state = st;
+      const [th, lf] = POSE[st];
+      const mixTo = st === 'landed' ? 1 : 0, actTo = st === 'active' ? 1 : 0;
+      if (jump || still()) { c.th = th; c.lf = lf; c.to = null; c.mix = mixTo; c.mixTo = mixTo; c.act = actTo; continue; }
+      c.from = [c.th, c.lf]; c.to = [th, lf]; c.start = now + 45 * Math.abs(c.i - first);
+      c.mixFrom = c.mix; c.mixTo = mixTo; c.mixStart = c.start; c.act = actTo;
+    }
+    deckKick();
+  }
+  function deckKick() { if (V.on && V.deck && !V.raf) V.raf = requestAnimationFrame(deckFrame); }
+
+  function deckFrame(now) {
+    V.raf = 0;
+    const D = V.deck;
+    if (!V.on || !D) return;
+    let moving = false;
+    for (const c of D.cards) {
+      if (c.to) {
+        const t = Math.min(1, Math.max(0, (now - c.start) / 700)), e = ease(t);
+        c.th = c.from[0] + (c.to[0] - c.from[0]) * e; c.lf = c.from[1] + (c.to[1] - c.from[1]) * e;
+        if (t >= 1) c.to = null; else moving = true;
+      }
+      if (c.mix !== c.mixTo) {
+        const t = Math.min(1, Math.max(0, (now - c.mixStart) / 260));
+        c.mix = c.mixFrom + (c.mixTo - c.mixFrom) * (1 - Math.pow(1 - t, 2));
+        if (t >= 1) c.mix = c.mixTo; else moving = true;
+      }
+    }
+    deckDraw(now);
+    if (moving || (!still() && D.cards.some((c) => c.state === 'active'))) V.raf = requestAnimationFrame(deckFrame);
+  }
+
+  function hexRGB(c) {
+    const m = /^#([0-9a-f]{6})$/i.exec(c || '');
+    return m ? [0, 2, 4].map((k) => parseInt(m[1].slice(k, k + 2), 16)) : rgbaOf(c).slice(0, 3);
+  }
+  function mixCol(a, b, t) {
+    if (t <= 0) return a;
+    if (t >= 1) return b;
+    const x = hexRGB(a), y = hexRGB(b);
+    return 'rgb(' + x.map((v, k) => Math.round(v + (y[k] - v) * t)).join(',') + ')';
+  }
+
+  function deckDraw(now) {
+    const D = V.deck;
+    if (!D || !D.w) return;
+    const ctx = deckCv.getContext('2d'), dpr = window.devicePixelRatio || 1, k = dpr * D.s, C = D.col;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, deckCv.width, deckCv.height);
+    ctx.setTransform(k, 0, 0, k, -D.x0 * k, -D.y0 * k);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    const lw = 0.75 / D.s;
+    const path = (pts, close) => { ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); if (close) ctx.closePath(); };
+    path(D.hull, true); ctx.fillStyle = C.paper; ctx.fill(); ctx.strokeStyle = C.strong; ctx.lineWidth = lw; ctx.stroke();
+    path(D.rim, true); ctx.strokeStyle = C.faint; ctx.stroke();
+    for (let i = D.cards.length - 1; i >= 0; i--) {
+      const c = D.cards[i], m = c.mix;
+      const face = (w) => {
+        const P = (u, v) => cardPt(c, u, v, w);
+        ctx.beginPath();
+        let q = P(CR, 0); ctx.moveTo(q[0], q[1]);
+        const seg = (lx, ly, cx, cy, ex, ey) => { q = P(lx, ly); ctx.lineTo(q[0], q[1]); const a = P(cx, cy), b = P(ex, ey); ctx.quadraticCurveTo(a[0], a[1], b[0], b[1]); };
+        seg(CW - CR, 0, CW, 0, CW, CR); seg(CW, CARD_H - CR, CW, CARD_H, CW - CR, CARD_H); seg(CR, CARD_H, 0, CARD_H, 0, CARD_H - CR); seg(0, CR, 0, 0, CR, 0);
+        ctx.closePath();
+      };
+      const fill = mixCol(C.paper, C.accent, m);
+      face(THICK); ctx.fillStyle = fill; ctx.fill(); ctx.setLineDash([]); ctx.strokeStyle = mixCol(C.faint, C.ink, m); ctx.lineWidth = lw; ctx.stroke();
+      face(0); ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = mixCol(C.strong, C.ink, m);
+      if (c.state === 'active' && !still()) { ctx.setLineDash([4, 3]); ctx.lineDashOffset = -((now / 100) % 7); }
+      ctx.stroke(); ctx.setLineDash([]);
+      // ruled text lines: a heavier heading, then shorter body lines
+      const rules = RULES[i % RULES.length];
+      rules.forEach((len, j) => {
+        const v = CARD_H - 10 - j * 7 - (j ? 2 : 0);
+        if (v < 6) return;
+        const a = cardPt(c, 7, v, 0), b = cardPt(c, 7 + len, v, 0);
+        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+        ctx.strokeStyle = mixCol(j ? C.faint : (c.act ? C.strong : C.mid), C.ink, m);
+        ctx.lineWidth = (j ? 0.75 : 1.5) / D.s;
+        ctx.stroke();
+      });
+    }
+  }
+
+  // the deck sits inside the veil when there is room, else on a plate beside it
+  function deckPlace(L, T, W, H, vw, vh) {
+    const D = V.deck;
+    if (!D) return;
+    const fit = Math.min(300, W - 32, (H - 72) * D.A);
+    const inside = fit >= 130;
+    const w = inside ? Math.floor(fit) : 170, hh = Math.round(w / D.A);
+    if (inside) {
+      if (deckCv.parentNode !== veil) veil.insertBefore(deckCv, vCap);
+      if (vCap.parentNode !== veil) veil.append(vCap);
+      plate.hidden = true;
+      deckCv.style.left = Math.round((W - w) / 2) + 'px'; deckCv.style.top = Math.round((H - hh) / 2) + 'px';
+    } else {
+      if (deckCv.parentNode !== plate || vCap.parentNode !== plate) plate.append(deckCv, vCap);
+      plate.hidden = false;
+      const at = plateSpot(L, T, W, H, plate.offsetWidth || w + 22, plate.offsetHeight || hh + 50, vw, vh);
+      plate.style.left = at[0] + 'px'; plate.style.top = at[1] + 'px';
+    }
+    if (w !== D.w) {
+      const dpr = window.devicePixelRatio || 1;
+      D.w = w; D.s = w / D.bw;
+      deckCv.width = Math.round(w * dpr); deckCv.height = Math.round(hh * dpr);
+      deckCv.style.width = w + 'px'; deckCv.style.height = hh + 'px';
+      deckDraw(performance.now());
+      deckKick();
+    }
+  }
+
+  // The chip row of a hairline veil sits outside the veil, so it covers no text of the piece:
+  // above its left edge, below it, above its right edge or below that, the first place on
+  // screen, clear of the dock and over no page text; else the place over the least text;
+  // inside the veil's top-left corner only when no place outside is on screen.
+  const CHIP_GAP = 6, CHIP_OUT = 4; // px: gap to the veil, overhang past its sides
+  function chipSpot(L, T, W, H, vw, vh) {
+    const cw = vTop.offsetWidth, ch = vTop.offsetHeight;
+    const d = S.dock.open ? restRect(dock) : null;
+    const key = [L, T, W, H, vw, vh, cw, ch].concat(d ? [d.left, d.top, d.right, d.bottom] : []).map(Math.round).join(',');
+    if (V.chipKey === key) return;
+    V.chipKey = key;
+    const xl = L - CHIP_OUT, xr = L + W + CHIP_OUT - cw, ya = T - CHIP_GAP - ch, yb = T + H + CHIP_GAP;
+    const spots = [['', xl, ya], ['vt-below', xl, yb], ['vt-right', xr, ya], ['vt-below vt-right', xr, yb]];
+    const boxes = spots.map(([, x, y]) => [x, y, x + cw, y + ch]);
+    const words = pageTextRects([Math.min(xl, xr), ya, Math.max(xl, xr) + cw, yb + ch]);
+    const area = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+    const score = boxes.map((b) => (b[0] < 0 || b[1] < 0 || b[2] > vw || b[3] > vh ? 1e9 : 0) + (d && area(b, [d.left, d.top, d.right, d.bottom]) ? 1e8 : 0) + words.reduce((n, t) => n + area(b, t), 0));
+    let best = 0;
+    score.forEach((v, i) => { if (v < score[best]) best = i; });
+    veil.classList.remove('vt-below', 'vt-right', 'vt-in');
+    if (score[best] >= 1e8) veil.classList.add('vt-in');
+    else for (const c of spots[best][0].split(' ')) if (c) veil.classList.add(c);
+  }
+
+  // Where the plate sits: 10 px below the veil, above it, right of it or left of it, kept
+  // 8 px inside the viewport. A place over the dock or the pill (where it would be hidden) or
+  // over the picked piece loses; among the rest the one over the least page text wins, the
+  // earlier place on a tie, and the current place stays unless another covers clearly less.
+  const PLATE_GAP = 10, PLATE_MARGIN = 8, PLATE_STAY = 400; // px, px, px² of text
+  function plateSpot(L, T, W, H, pw, ph, vw, vh) {
+    const M = PLATE_MARGIN, G = PLATE_GAP;
+    const cx = (x) => Math.round(Math.max(M, Math.min(x, vw - pw - M)));
+    const cy = (y) => Math.round(Math.max(M, Math.min(y, vh - ph - M)));
+    const spots = [[cx(L), cy(T + H + G)], [cx(L), cy(T - G - ph)], [cx(L + W + G), cy(T)], [cx(L - G - pw), cy(T)]];
+    const hidden = [];
+    if (S.dock.open) { const d = restRect(dock); hidden.push([d.left, d.top, d.right, d.bottom]); }
+    if (!pill.hidden) { const q = pill.getBoundingClientRect(); if (q.width) hidden.push([q.left, q.top, q.right, q.bottom]); }
+    const piece = [L - 6, T - 6, L + W + 6, T + H + 6];
+    const key = [L, T, W, H, pw, ph, vw, vh].map(Math.round).concat(hidden.flat().map(Math.round)).join(',');
+    if (V.plateKey === key && V.plateAt) return V.plateAt;
+    const hit = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+    const area = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+    const boxes = spots.map(([x, y]) => [x, y, x + pw, y + ph]);
+    const words = pageTextRects([Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])), Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))]);
+    const score = boxes.map((b) => (hidden.some((k) => hit(b, k)) ? 1e9 : 0) + (hit(b, piece) ? 1e8 : 0) + words.reduce((n, t) => n + area(b, t), 0));
+    let best = 0;
+    score.forEach((v, i) => { if (v < score[best]) best = i; });
+    if (V.plateIdx != null && V.plateIdx !== best && score[V.plateIdx] <= score[best] + PLATE_STAY) best = V.plateIdx;
+    V.plateIdx = best; V.plateKey = key; V.plateAt = spots[best];
+    return spots[best];
+  }
+  // the client rects of the page's own text inside R ([left, top, right, bottom])
+  function pageTextRects(R) {
+    const out = [], rg = document.createRange();
+    const tw = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(), k = 0; n && k < 4000; n = tw.nextNode()) {
+      const pe = n.parentElement;
+      if (!pe || !/\S/.test(n.data) || SKIP.has(pe.localName)) continue;
+      const p = pe.getBoundingClientRect();
+      if (!p.width || !p.height || p.right < R[0] || p.left > R[2] || p.bottom < R[1] || p.top > R[3]) continue;
+      k++;
+      rg.selectNodeContents(n);
+      for (const b of rg.getClientRects()) if (b.width && b.height) out.push([b.left, b.top, b.right, b.bottom]);
+    }
+    return out;
+  }
 
   // ---------- after a write
 
@@ -1559,6 +2044,7 @@
       if (S.dock.open && S.dock.side === 'auto') placeDock();
       announce('Now showing on the page.');
       if (S.scan) setTimeout(() => runScan(true), 400);
+      if (S.types) setTimeout(() => { typeScan(); render(); }, 400);
     } else if (!shown) {
       announce(reason === 'not on screen' ? 'Written; not on screen here yet. Watching for it.' : 'Written, but the page shows something else.', true);
     }
@@ -1815,7 +2301,7 @@
         tab: S.tab, dock: S.dock, prompt: promptBox.value, count: countSel.value, held: S.held, active: S.active,
         edits: S.edits, editing: S.editing, editText: editBox.value, drops: S.drops, medium: S.medium, pickSeq: saved.pickSeq || 0,
         pick: S.pick, place: S.place, phase: S.phase, pendingPlace: S.pendingPlace, decided: S.decided, lastPrompt: S.lastPrompt,
-        narrowView: S.narrowView, verify: saved.verify || null, bench: S.bench && S.pick && S.pick.id ? { pick: S.pick.id, medium: S.bench.medium, rows: S.bench.rows.filter((r) => r.n !== 0) } : null, blend: blendBox.value, reason: rejectBox.value, refine: refineBox.value,
+        narrowView: S.narrowView, verify: saved.verify || null, work: { count: S.workCount || 0, n: S.workN == null ? null : S.workN, done: !!S.veilDone }, glance: S.glance, bench: S.bench && S.pick && S.pick.id ? { pick: S.pick.id, medium: S.bench.medium, rows: S.bench.rows.filter((r) => r.n !== 0) } : null, blend: blendBox.value, reason: rejectBox.value, refine: refineBox.value,
       };
       sessionStorage.setItem(STORE, JSON.stringify(d));
     } catch (e) { /* storage full or blocked */ }
@@ -1878,7 +2364,7 @@
     h('option', { value: 'right', text: 'Right' }), h('option', { value: 'bottom', text: 'Bottom' }),
   ]);
   sideSel.addEventListener('change', () => { S.dock.side = sideSel.value; placeDock(); save(); });
-  const pickBtn = h('button', { type: 'button', class: 'primary', onclick: () => togglePick() }, 'Pick text');
+  const pickBtn = h('button', { type: 'button', onclick: () => togglePick() }, 'Pick text');
   const endBtn = h('button', { type: 'button', onclick: endSession }, 'End session');
   const closeBtn = h('button', { type: 'button', 'aria-label': 'Close the dock', onclick: () => closeDock(true) }, 'Close');
   const presLine = h('span', { class: 'presence' });
@@ -1887,7 +2373,7 @@
   sizeRange.addEventListener('input', () => { if (effectiveSide() === 'bottom') S.dock.height = +sizeRange.value; else S.dock.width = +sizeRange.value; placeDock(); saveSoon(); });
   const noticeEl = h('div', { class: 'notice', hidden: true });
 
-  const TABS = [['text', 'Text'], ['page', 'Page'], ['voice', 'Voice'], ['changes', 'Changes']];
+  const TABS = [['text', 'Text'], ['page', 'Page'], ['voice', 'Voice'], ['glance', 'Glance'], ['changes', 'Changes']];
   const tablist = h('div', { role: 'tablist', 'aria-label': 'Prose sections', class: 'tabs' });
   const tabBtns = {}, panels = {};
   for (const [k, label] of TABS) {
@@ -1910,6 +2396,7 @@
   function setTab(k) {
     if (S.tab === 'text' && k !== 'text' && S.active != null) { stopPreview(); S.active = null; }
     S.tab = k;
+    if (k === 'glance') glanceOpen();
     render();
     save();
   }
@@ -1922,6 +2409,8 @@
     noticeEl, tablist, body, nvBox,
   ]);
   root.append(pill, dock);
+  modeEls.push(dock, pill);
+  inputMode(pointerMode, true);
   let resizeTimer = null;
   window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (S.dock.open) placeDock(); }, 100); }, { passive: true });
 
@@ -1966,6 +2455,7 @@
   // Auto side keeps the picked block in view: a side with room for the dock, else the
   // bottom; under 700 px wide always a bottom sheet of about half the height.
   const NARROW_VIEWPORT = 700;
+  const DOCK_GAP = 16;
   function bottomSize() {
     const H = window.innerHeight;
     return Math.round(Math.min(H - 80, S.dock.height || (window.innerWidth < NARROW_VIEWPORT ? H * 0.5 : H * 0.45)));
@@ -1995,8 +2485,9 @@
     const w = Math.min(S.dock.width, W - 40);
     if (!focusEl()) return { side: 'right', size: w };
     const r = pickRect();
-    if (r.right <= W - w - 8) return { side: 'right', size: w };
-    if (r.left >= w + 8) return { side: 'left', size: w };
+    // the panel floats DOCK_GAP px off the viewport edge
+    if (r.right <= W - w - 8 - DOCK_GAP) return { side: 'right', size: w };
+    if (r.left >= w + 8 + DOCK_GAP) return { side: 'left', size: w };
     return { side: 'bottom', size: bottomSize() };
   }
   function effectiveSide() { return placement().side; }
@@ -2010,11 +2501,20 @@
     keepPickVisible();
   }
 
+  // a box without the shift of its entry slide, which is only on its way in
+  function restRect(el) {
+    const r = el.getBoundingClientRect();
+    const m = /matrix\(([^)]+)\)/.exec(getComputedStyle(el).transform || '');
+    if (!m) return r;
+    const v = m[1].split(',').map(parseFloat), dx = v[4] || 0, dy = v[5] || 0;
+    return { left: r.left - dx, right: r.right - dx, top: r.top - dy, bottom: r.bottom - dy, width: r.width, height: r.height };
+  }
+
   // the picked block must not sit under the dock or off screen: scroll it into the free
   // area above a bottom dock (or into the viewport beside a side dock)
   function keepPickVisible() {
     if (!S.dock.open || !focusEl()) return;
-    const a = pickRect(), b = dock.getBoundingClientRect();
+    const a = pickRect(), b = restRect(dock);
     if (!b.width || !b.height) return;
     const bottom = dock.classList.contains('s-bottom');
     if (!bottom && a.left < b.right && a.right > b.left) return; // a side the reader chose
@@ -2083,7 +2583,8 @@
       const r = nvBox.getBoundingClientRect();
       const scale = Math.min(1, (r.width - 2) / NARROW);
       nvBox.style.height = beside ? '' : Math.round(window.innerHeight * scale * 0.6) + 'px';
-      const r2 = nvBox.getBoundingClientRect();
+      const d = dock.getBoundingClientRect(), dr = restRect(dock), r0 = nvBox.getBoundingClientRect();
+      const r2 = { left: r0.left - d.left + dr.left, top: r0.top - d.top + dr.top, height: r0.height };
       NF.wrap.classList.add('show');
       NF.el.removeAttribute('aria-hidden');
       NF.wrap.style.left = (r2.left + 1) + 'px';
@@ -2223,6 +2724,7 @@
   const rewriteBtn = h('button', { type: 'button', onclick: () => ask('rewrite') }, 'Rewrite');
   const benchBtn = h('button', { type: 'button', class: 'primary', onclick: () => ask('bench') }, 'Show options');
   const askStatus = h('div', { class: 'status', role: 'status' });
+  const askSpin = h('span', { class: 'spin', 'aria-hidden': 'true', hidden: true });
   const cancelBtn = h('button', { type: 'button', onclick: cancelAsk }, 'Cancel request');
   const replaceBtn = h('button', { type: 'button', hidden: true, onclick: () => ask(S.lastMode || 'bench', true) }, 'Replace the waiting request');
   promptBox.addEventListener('input', saveSoon);
@@ -2232,7 +2734,7 @@
     h('h3', { text: 'Ask for new wording' }), chipRow, rejectedRow,
     h('label', { for: 'prompt', text: 'What should change? (optional for options)' }), promptBox,
     h('div', { class: 'row' }, [h('label', { for: 'count', class: 'sr', text: 'How many options' }), countSel, rewriteBtn, benchBtn]),
-    askStatus, h('div', { class: 'row' }, [cancelBtn, replaceBtn]),
+    h('div', { class: 'statusrow' }, [askSpin, askStatus]), h('div', { class: 'row' }, [cancelBtn, replaceBtn]),
   ]);
 
   const benchList = h('ul', { role: 'listbox', tabindex: '0', 'aria-label': 'Options; arrow keys preview each on the page', class: 'bench' });
@@ -2258,7 +2760,7 @@
   const rejectBox = h('input', { id: 'rejectbox', type: 'text', maxlength: '500', placeholder: 'What missed?' });
   blendBox.addEventListener('input', saveSoon); rejectBox.addEventListener('input', saveSoon); refineBox.addEventListener('input', saveSoon);
   const narrowBtn = h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => toggleNarrow(!S.narrowView) }, 'Narrow view');
-  const benchBody = h('div');
+  const benchBody = h('div', { class: 'meta' });
   add(secBench, [
     h('h3', { id: 'bench-h', text: 'Options' }), benchBody, benchList,
     h('div', { class: 'row', role: 'group', 'aria-label': 'Actions for the highlighted option' }, [chooseBtn, editBtn, refineBtn, holdBtn, holdNote]),
@@ -2431,6 +2933,7 @@
     S.active = null; S.flipped = false;
     S.phase = 'decided';
     S.decided = { choice, variant: n, text: choice === 'edited' ? text : choice === 'variant' ? rowText(n) : null };
+    S.holdLost = false;
     if (choice === 'blend') { blendBox.value = ''; S.decided.waiting = 'The agent will send the blended text as a new option.'; S.decided.rowsAt = S.bench ? Math.max.apply(null, S.bench.rows.map((x) => x.n)) : 0; }
     if (choice === 'reject') { rejectBox.value = ''; S.decided.waiting = 'The agent will suggest what to record and a fresh set of options.'; }
     if (choice === 'edited') { S.editing = null; }
@@ -2444,9 +2947,12 @@
     const prompt = refineBox.value.trim();
     if (n == null) return;
     if (!prompt) { refineBox.focus(); return; }
+    const prev = S.phase;
+    S.phase = 'refining'; S.workN = n; S.veilDone = false;
+    render();
     const r = await send('refine', { pick: S.pick.id, variant: n, prompt }, 'the refinement');
-    if (!r.ok) return;
-    S.phase = 'refining'; S.refining = null; refineBox.value = ''; S.taken = false;
+    if (!r.ok) { S.phase = prev; render(); return; }
+    S.refining = null; refineBox.value = ''; S.taken = false;
     announce('Refinement sent.');
     render();
   }
@@ -2463,6 +2969,7 @@
     const count = mode === 'bench' ? parseInt(countSel.value, 10) : 1;
     S.lastPrompt = prompt; S.lastMode = mode;
     S.phase = 'asked'; S.taken = false; replaceBtn.hidden = true;
+    S.workCount = count; S.veilDone = false;
     render();
     const r = await send('ask', { pick: pickPayload(), mode, prompt, count, replace: !!replace }, 'the request');
     if (!r.ok) {
@@ -2486,7 +2993,7 @@
   async function cancelAsk() {
     if (!S.pick || !S.pick.id) return;
     const r = await send('cancel', { pick: S.pick.id }, 'the cancel');
-    if (r.ok) { S.phase = 'cancelled'; if (S.lastPrompt && !promptBox.value) promptBox.value = S.lastPrompt; announce('Request cancelled.'); render(); }
+    if (r.ok) { S.phase = 'cancelled'; veilStop(); if (S.lastPrompt && !promptBox.value) promptBox.value = S.lastPrompt; announce('Request cancelled.'); render(); }
   }
 
   async function choosePlace(i) {
@@ -2510,6 +3017,14 @@
   async function teach(pickId) {
     const r = await send('teach', { pick: pickId || S.pick.id }, 'the request');
     if (r.ok) { if (S.decided) S.decided.teachSent = true; announce('Asked the agent for profile lines.'); render(); }
+  }
+
+  function syncVeil() {
+    const waiting = /^(asked|writing|refining)$/.test(S.phase || '') && !S.veilDone;
+    if (V.on && !V.ending && !waiting) veilStop();
+    else if (!V.on && waiting && S.block && S.block.isConnected && !S.remote) {
+      veilStart(S.phase === 'refining' ? 'refine' : 'ask', S.workCount || parseInt(countSel.value, 10) || 3, S.workN);
+    }
   }
 
   function renderText() {
@@ -2571,7 +3086,7 @@
       const r = rej.find((d) => norm(d.direction).toLowerCase() === c.toLowerCase());
       chipRow.append(h('button', { type: 'button', 'data-k': 'chip-' + c, class: 'chip', disabled: !!r, title: r ? 'Rejected on ' + r.date : null, onclick: () => addChip(c) }, r ? c + ' (rejected ' + r.date + ')' : c));
     }
-    for (const d of rej) rejectedRow.append(h('button', { type: 'button', class: 'chip', disabled: true }, d.direction + ' \u00b7 rejected ' + d.date));
+    for (const d of rej) rejectedRow.append(h('span', { class: 'chip rej', text: d.direction + ' \u00b7 rejected ' + d.date }));
     rejectedRow.hidden = !rej.length;
     const down = S.conn !== 'open';
     for (const b of [rewriteBtn, benchBtn]) { b.disabled = down || waitingNow; b.title = down ? 'Not connected to prose' : waitingNow ? 'A request is waiting' : ''; }
@@ -2584,6 +3099,7 @@
       if (S.presence === 'away') st += ' The agent is not listening right now; your request is queued. Resume prose-live in chat.';
     } else if (S.phase === 'cancelled') st = 'Request cancelled.';
     askStatus.textContent = st;
+    askSpin.hidden = !waitingNow;
     // bench
     secBench.hidden = !S.bench;
     clear(benchList);
@@ -2959,6 +3475,170 @@
     if (r.ok) { S.samples = []; S.aiFree = false; setPickMode(false); announce('Samples sent. Candidates will appear here.'); render(); }
   }
 
+  // ---------- Glance tab: the voice profile and the page's type, each on one screen
+
+  const GL = panels.glance;
+  const glSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'What to glance at' });
+  const glBody = h('div', { class: 'gl' });
+  for (const [k, label] of [['voice', 'Voice'], ['type', 'Type on this page']]) {
+    glSeg.append(h('button', { type: 'button', 'data-k': 'gl-' + k, 'data-glance': k, onclick: () => { S.glance = k; glanceOpen(); render(); body.scrollTop = 0; save(); } }, label));
+  }
+  add(GL, [glSeg, glBody]);
+  S.glance = 'voice';
+
+  function glanceOpen() {
+    if (S.glance === 'type') typeScan(); else loadProfile();
+  }
+
+  // "before" and "after" from an evidence line that quotes both
+  function beforeAfter(what) {
+    const t = String(what || '');
+    let q = [], m;
+    const dbl = /["\u201c\u201d]([^"\u201c\u201d]+)["\u201c\u201d]/g;
+    while ((m = dbl.exec(t))) q.push({ s: m[1], at: m.index, end: m.index + m[0].length });
+    if (q.length < 2) {
+      q = [];
+      const sgl = /(^|[^\w])['\u2018]([^'\u2018\u2019]+)['\u2019](?![\w])/g;
+      while ((m = sgl.exec(t))) q.push({ s: m[2], at: m.index + m[1].length, end: m.index + m[0].length });
+    }
+    if (q.length < 2) return null;
+    const mid = t.slice(q[0].end, q[1].at);
+    return /\b(over|instead of|rather than|not)\b/i.test(mid) ? { before: q[1].s, after: q[0].s } : { before: q[0].s, after: q[1].s };
+  }
+
+  function voiceGlance() {
+    const p = S.profile;
+    if (!p) return [h('p', { class: 'muted', text: 'Reading the voice profile\u2026' })];
+    const out = [];
+    const probs = p.problems || [];
+    if (probs.length) out.push(h('div', { class: 'problem', role: 'alert' }, [h('p', { text: 'The profile has problems to fix:' }), h('ul', {}, probs.map((x) => h('li', { text: String(x) })))]));
+    if (!p.exists) {
+      out.push(h('div', { class: 'empty' }, [h('p', { text: 'There is no voice profile yet.' }), h('p', { text: 'A pick or a teach on the Text tab starts one.' })]));
+      return out;
+    }
+    out.push(h('dl', { class: 'glhead' }, [h('dt', { text: 'Samples' }), h('dd', { text: p.samples || 'none recorded' }), h('dt', { text: 'Calibrated' }), h('dd', { text: p.calibrated || 'never' })]));
+    const traits = p.traits || [];
+    const list = h('div', { class: 'vts' });
+    for (const t of traits) {
+      const rec = t.record || { for: 0, against: 0 };
+      const settled = rec.for >= 2 && rec.for > rec.against;
+      const ev = t.evidence || [];
+      const last = ev[ev.length - 1];
+      const dates = ev.map((e) => e.date).filter(Boolean).sort();
+      const meter = h('div', { class: 'meter', role: 'img', 'aria-label': rec.for + ' for, ' + rec.against + ' against' });
+      const mf = h('span', { class: 'mf' }), ma = h('span', { class: 'ma' });
+      mf.style.flexGrow = String(rec.for); ma.style.flexGrow = String(rec.against);
+      if (rec.for || rec.against) meter.append(mf, ma);
+      let evEl = null;
+      if (last) {
+        const ba = beforeAfter(last.what);
+        evEl = ba ? h('div', { class: 'ba' }, [h('span', { class: 'was', text: ba.before }), h('span', { class: 'arrow', 'aria-label': 'became', text: '\u2192' }), h('span', { text: ba.after })])
+          : h('div', { class: 'evtext', text: last.what || '' });
+      }
+      list.append(h('div', { class: 'vt' }, [
+        h('h4', {}, [h('span', { text: t.rule }), settled ? h('span', { class: 'settled', text: 'settled' }) : null]),
+        (t.applies_to || []).length ? h('div', { class: 'chips' }, t.applies_to.map((a) => h('span', { class: 'ap', text: a }))) : null,
+        meter,
+        h('div', { class: 'mnums' }, [h('span', { class: 'f', text: rec.for + ' for' }), h('span', { class: 'a', text: rec.against + ' against' })]),
+        evEl,
+        h('div', { class: 'muted', text: ev.length + (ev.length === 1 ? ' evidence line' : ' evidence lines') + (dates.length ? ' \u00b7 ' + dates[0] + (dates.length > 1 && dates[dates.length - 1] !== dates[0] ? ' \u2013 ' + dates[dates.length - 1] : '') : '') + (last && last.kind ? ' \u00b7 latest: ' + last.kind : '') }),
+      ]));
+    }
+    out.push(h('div', { class: 'sec' }, [h('h3', { text: 'Traits (' + traits.length + ')' }), traits.length ? list : h('p', { class: 'muted', text: 'No traits recorded yet.' })]));
+    const section = (title, items, row) => { if (items && items.length) out.push(h('div', { class: 'sec' }, [h('h3', { text: title }), h('ul', { class: 'gllist' }, items.map((x) => h('li', {}, row(x))))])); };
+    section('Rejected directions', p.rejected_directions, (r) => [h('span', { text: r.direction }), h('span', { class: 'muted', text: r.date + (r.where ? ' \u00b7 ' + r.where : '') })]);
+    section('Scanner allowances', p.allowances, (a) => [h('span', { class: 'mono', text: a.rule }), h('span', { class: 'muted', text: a.evidence })]);
+    section('Instructions', p.instructions, (x) => [h('span', { text: x.text }), h('span', { class: 'muted', text: x.date })]);
+    return out;
+  }
+
+  // the page's text styles, read from the live DOM, biggest first
+  function lineChars(el, budget) {
+    const rows = [], rg = document.createRange();
+    const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n && budget.n > 0; n = tw.nextNode()) {
+      const re = /\S+/g;
+      let m;
+      while ((m = re.exec(n.data)) && budget.n-- > 0) {
+        rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length);
+        const b = rg.getClientRects()[0];
+        if (!b || !b.width) continue;
+        let row = rows.find((x) => b.top < x.bottom - 1 && b.bottom > x.top + 1);
+        if (!row) rows.push(row = { top: b.top, bottom: b.bottom, chars: -1 });
+        row.chars += m[0].length + 1;
+      }
+    }
+    return rows.reduce((a, r) => Math.max(a, r.chars), 0);
+  }
+
+  function typeScan() {
+    const groups = new Map(), start = document.body || document.documentElement;
+    const tw = document.createTreeWalker(start, NodeFilter.SHOW_ELEMENT, {
+      acceptNode: (n) => (n === host || SKIP.has(n.localName) || n.localName === 'svg' || n.localName === 'math' ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    });
+    let seen = 0;
+    for (let el = tw.nextNode(); el && seen < 4000; el = tw.nextNode()) {
+      let own = '';
+      for (let c = el.firstChild; c; c = c.nextSibling) if (c.nodeType === 3) own += c.data;
+      if (!/\S/.test(own) || !visible(el)) continue;
+      seen++;
+      const st = css(el), key = [st.fontFamily, st.fontSize, st.fontWeight, st.lineHeight].join('|');
+      let g = groups.get(key);
+      if (!g) groups.set(key, g = { family: st.fontFamily, size: st.fontSize, weight: st.fontWeight, lh: st.lineHeight, style: st.fontStyle, els: [], tags: new Set(), sample: '' });
+      g.els.push(el);
+      g.tags.add(el.localName);
+      const t = norm(el.textContent);
+      if (!g.sample || (g.sample.split(' ').length < 3 && t.split(' ').length > g.sample.split(' ').length)) g.sample = clip(t, 160);
+    }
+    const budget = { n: 8000 };
+    const rows = Array.from(groups.values());
+    for (const g of rows) g.longest = g.els.slice(0, 60).reduce((a, el) => Math.max(a, lineChars(el, budget)), 0);
+    rows.sort((a, z) => parseFloat(z.size) - parseFloat(a.size) || parseFloat(z.weight) - parseFloat(a.weight) || z.els.length - a.els.length);
+    S.types = { rows, count: seen, url: location.href };
+  }
+
+  let flashTimer = null;
+  function flashStyle(g) {
+    marks.flash = g.els.filter((e) => e.isConnected).slice(0, 400);
+    const vh = window.innerHeight;
+    const onScreen = marks.flash.some((e) => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < vh; });
+    if (!onScreen && marks.flash[0]) marks.flash[0].scrollIntoView({ block: 'center', inline: 'nearest' });
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => { marks.flash = null; schedule(); }, 2000);
+    announce('Outlined ' + marks.flash.length + (marks.flash.length === 1 ? ' element' : ' elements') + ' in this style.');
+    schedule();
+  }
+
+  function typeGlance() {
+    const T = S.types;
+    if (!T) return [h('p', { class: 'muted', text: 'Reading the page\u2026' })];
+    const out = [h('div', { class: 'row' }, [
+      h('span', { class: 'muted grow', text: T.rows.length + (T.rows.length === 1 ? ' style' : ' styles') + ' across ' + T.count + ' text elements. Click one to outline them for 2 seconds.' }),
+      h('button', { type: 'button', 'data-k': 'gl-remeasure', onclick: () => { typeScan(); render(); } }, 'Read again'),
+    ])];
+    if (!T.rows.length) { out.push(h('p', { class: 'muted', text: 'No visible text on this page.' })); return out; }
+    const list = h('div', { class: 'hits' });
+    T.rows.forEach((g, i) => {
+      const spec = h('span', { class: 'spec', text: g.sample });
+      spec.style.fontFamily = g.family; spec.style.fontSize = g.size; spec.style.fontWeight = g.weight; spec.style.lineHeight = g.lh; spec.style.fontStyle = g.style;
+      const fam = (g.family.split(',')[0] || '').replace(/["']/g, '').trim();
+      const n = g.els.length;
+      list.append(h('button', { type: 'button', class: 'trow', 'data-k': 'type-' + i, onclick: () => flashStyle(g) }, [
+        spec,
+        h('span', { class: 'tmeta', text: g.size + '/' + (g.lh === 'normal' ? 'normal' : g.lh) + ' \u00b7 ' + g.weight + ' \u00b7 ' + fam }),
+        h('span', { class: 'tmeta', text: n + (n === 1 ? ' element' : ' elements') + ' \u00b7 ' + Array.from(g.tags).slice(0, 8).join(', ') + ' \u00b7 longest line ' + g.longest + ' ch' }),
+      ]));
+    });
+    out.push(list);
+    return out;
+  }
+
+  function renderGlance() {
+    for (const b of glSeg.children) b.setAttribute('aria-pressed', b.getAttribute('data-glance') === S.glance ? 'true' : 'false');
+    clear(glBody);
+    add(glBody, S.glance === 'type' ? typeGlance() : voiceGlance());
+  }
+
   // ---------- Changes tab
 
   const CH = panels.changes;
@@ -3022,6 +3702,8 @@
     const wv = Object.values(S.trials).filter((t) => t.phase === 'shown').length;
     tabBtns.voice.textContent = wv ? 'Voice (' + wv + ')' : 'Voice';
     tabBtns.page.textContent = hits ? 'Page (' + hits + ')' : 'Page';
+    syncHold();
+    syncVeil();
     if (!S.dock.open) return;
     const act = root.activeElement;
     const key = act && (act.id || act.getAttribute('data-k'));
@@ -3031,6 +3713,7 @@
     if (S.tab === 'text') renderText();
     else if (S.tab === 'page') renderPage();
     else if (S.tab === 'voice') renderVoice();
+    else if (S.tab === 'glance') renderGlance();
     else renderChanges();
     for (const id of Object.keys(vals)) { const el = root.getElementById(id); if (el && el.value !== vals[id]) el.value = vals[id]; }
     if (act && !act.isConnected) {
@@ -3051,6 +3734,8 @@
   function unmount() {
     if (dead) return;
     stopPreview();
+    veilStop();
+    toneObs.disconnect();
     dead = true;
     S.conn = 'ended';
     if (es) { es.close(); es = null; }
@@ -3071,10 +3756,17 @@
     docObs = new MutationObserver((recs) => onDocChange(recs, pv && pv.block));
     docObs.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
     await loadCss();
+    applyTone();
+    const toneAttrs = { attributes: true, attributeFilter: ['class', 'style', 'data-theme', 'data-mode', 'data-color-mode', 'data-color-scheme', 'data-bs-theme'] };
+    toneObs.observe(document.documentElement, toneAttrs);
+    if (document.body) toneObs.observe(document.body, toneAttrs);
+    if (schemeMQ && schemeMQ.addEventListener) schemeMQ.addEventListener('change', applyTone);
     pill.hidden = false;
     if (saved.dock) S.dock = Object.assign(S.dock, saved.dock, { open: false });
     if (saved.medium) S.medium = saved.medium;
     if (saved.tab) S.tab = saved.tab;
+    if (saved.glance === 'type' || saved.glance === 'voice') S.glance = saved.glance;
+    if (S.tab === 'glance' && S.glance === 'type') setTimeout(() => { typeScan(); render(); }, 300);
     promptBox.value = saved.prompt || '';
     if (saved.count) countSel.value = saved.count;
     blendBox.value = saved.blend || ''; rejectBox.value = saved.reason || ''; refineBox.value = saved.refine || '';
@@ -3086,6 +3778,7 @@
       S.pendingPlace = saved.pendingPlace == null ? null : saved.pendingPlace;
       S.decided = saved.decided || null;
       S.lastPrompt = saved.lastPrompt || '';
+      if (saved.work) { S.workCount = saved.work.count; S.workN = saved.work.n; S.veilDone = saved.work.done; }
       S.held = saved.held == null ? null : saved.held;
       S.edits = saved.edits || {};
       if (saved.editing != null) { S.editing = saved.editing; editBox.value = saved.editText || ''; }

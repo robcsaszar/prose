@@ -10,7 +10,7 @@ from helpers import HERE
 ASSETS = HERE.parent / "assets"
 JS = ASSETS / "onpage.js"
 CSS = ASSETS / "onpage.css"
-BUDGET = 150 * 1024
+BUDGET = 200 * 1024
 
 
 def strip_comments(src):

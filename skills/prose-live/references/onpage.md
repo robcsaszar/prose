@@ -14,6 +14,7 @@ The agent's side of UI mode: each event `take` returns, the command that answers
 - [Proposals and writes](#proposals-and-writes)
 - [Voice from the page](#voice-from-the-page)
 - [Scan hits from the page](#scan-hits-from-the-page)
+- [What the page shows](#what-the-page-shows)
 - [Ending](#ending)
 - [When something looks wrong](#when-something-looks-wrong)
 - [Limits to tell the user](#limits-to-tell-the-user)
@@ -280,6 +281,16 @@ The Page tab scans the visible text with margin.py and draws each hit in place. 
 | `ask-exception` | The user thinks a DEBRIS hit is quoted on purpose. Read the rule's catalogue Leave line. If it covers the hit, run `say --keep-hit HID --text MSG`, and the server keeps it once with a note that it shows on every scan. If not, `say` that it needs a fix |
 
 DEBRIS takes Fix alone; the server refuses `allow-rule` and `keep-phrase` on it.
+
+## What the page shows
+
+**Working veil.** From the moment the user sends an ask or a refine until a `bench`, a proposal or a `say` reaches the page, a tinted veil with a sweeping sheen covers the picked element. Over a small piece it shows a tray of index cards, one per option asked for, each standing up as its option arrives; when the piece is too small to hold the tray, the tray sits on a plate beside it, wherever it covers the least of the page. A piece wider or taller than 400 px gets one hairline per rendered line of its text instead, drawn in one after another, with the count of arrived options in a chip just outside the veil, clear of the piece's text. Cancel and End session lift it too, and it never takes the user's clicks. To the user, a silent agent looks busy, so end a request that cannot be met with `say --problem` rather than leaving it.
+
+**Hold during a diff.** Once the user has chosen a row and a proposal for that pick waits for an answer, the page keeps showing the chosen text in place of the current one. After Write to file it stays until `apply` lands and the reload, or hot reload, shows the written text; Not now, a cancel or another ask put the current text back. It is a preview only: the file changes at `apply` and nowhere else.
+
+**Voice at a glance.** The Glance tab's Voice view lays out `.prose/voice.md` on one screen, from `GET /__prose/profile`, which takes the page token and the Host check like every page route. It shows the samples and calibrated lines, then one card per trait: its media, a for and against bar, a "settled" mark at 2 or more for with more for than against, and the latest evidence line, as before → after when that line quotes both texts. Phrase `--what` with both quotes, as in `chose "Set up your account" over "Create account"`, so the card can show the pair. Rejected directions, scanner allowances and instructions follow, and parser problems come first. Without a profile, it says that a pick or a teach on the Text tab starts one.
+
+**Type on this page.** The Glance tab's Type view groups the page's visible text by font family, size, weight and line height, largest first. Each row sets a line of the page's own text in that style and lists the elements using it, their tags and the longest rendered line in characters; clicking a row outlines those elements for 2 seconds. It reads the live page when the tab opens and after a write reloads it. None of it reaches the agent: when a measure or a heading size matters to a choice, ask the user to read it from the tab.
 
 ## Ending
 

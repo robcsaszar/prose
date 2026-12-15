@@ -231,5 +231,74 @@ class ProxyRoutesStayLocal(unittest.TestCase):
             tmp.cleanup()
 
 
+class ProfileRoute(unittest.TestCase):
+    """GET /__prose/profile: the voice data the Voice tab and the Glance tab draw from."""
+
+    VOICE = Path(__file__).resolve().parent / "fixtures" / "voice"
+
+    def serve(self, profile=None):
+        extra = {".prose/voice.md": (self.VOICE / profile).read_text(encoding="utf-8")} if profile else None
+        self.tmp, self.root = make_project(extra)
+        self.s = Session(self.root, static=self.root)
+        self.addCleanup(self.tmp.cleanup)
+        self.addCleanup(self.s.stop)
+        return self.s
+
+    def test_profile_carries_what_the_glance_shows(self):
+        s = self.serve("example.md")
+        st, hdrs, body = s.page_get("/__prose/profile")
+        self.assertEqual(st, 200)
+        self.assertTrue(hdrs["content-type"][0].startswith("application/json"))
+        d = json.loads(body)
+        self.assertTrue(d["exists"])
+        self.assertEqual(d["problems"], [])
+        self.assertTrue(d["samples"].startswith("4 pieces"))
+        self.assertEqual(d["calibrated"], "2026-11-02")
+        self.assertEqual([t["rule"] for t in d["traits"]],
+                         ["Opens on the decision, then gives the reason", 'Writes "okay", never "OK"'])
+        first = d["traits"][0]
+        self.assertEqual(first["applies_to"], ["email", "im"])
+        self.assertEqual(first["record"], {"for": 2, "against": 1})
+        self.assertEqual([e["date"] for e in first["evidence"]], ["2026-11-02", "2026-11-09", "2026-11-20"])
+        self.assertTrue(all({"kind", "what", "where"} <= set(e) for e in first["evidence"]))
+        self.assertEqual(d["allowances"][0]["rule"], "heard:em-dash")
+        self.assertEqual(d["rejected_directions"][0]["direction"], "jokier openings for launch posts")
+        self.assertEqual(d["instructions"][0]["date"], "2026-11-02")
+
+    def test_parser_problems_reach_the_page(self):
+        s = self.serve("malformed.md")
+        st, _, body = s.page_get("/__prose/profile")
+        d = json.loads(body)
+        self.assertEqual(st, 200)
+        self.assertTrue(d["exists"])
+        self.assertTrue(d["problems"])
+        self.assertIn("line 10", d["problems"][0])
+
+    def test_no_profile_yet(self):
+        s = self.serve()
+        st, _, body = s.page_get("/__prose/profile")
+        self.assertEqual((st, json.loads(body)), (200, {"exists": False}))
+
+    def test_refusals(self):
+        s = self.serve("example.md")
+        path = "/__prose/profile"
+        self.assertEqual(request(s.port, "GET", path)[0], 401)
+        self.assertEqual(request(s.port, "GET", path, headers={"X-Prose-Page": "wrong"})[0], 401)
+        # the page token only works as a header here; the query form is for the feed
+        self.assertEqual(request(s.port, "GET", path + "?k=" + s.page)[0], 401)
+        self.assertEqual(request(s.port, "GET", path, headers={"X-Prose-Agent": s.agent})[0], 403)
+        self.assertEqual(request(s.port, "GET", path, headers={"X-Prose-Page": s.agent})[0], 403)
+        st, _, _ = request(s.port, "POST", path, {}, {"X-Prose-Page": s.page, "Origin": s.origin})
+        self.assertEqual(st, 405)
+        st, _, _ = request(s.port, "GET", path, headers={"X-Prose-Page": s.page,
+                                                         "Host": f"evil.test:{s.port}"})
+        self.assertEqual(st, 421)
+        # a refused request gives no profile text away
+        for headers in ({}, {"X-Prose-Agent": s.agent}):
+            _, _, body = request(s.port, "GET", path, headers=headers)
+            self.assertNotIn(b"okay", body)
+            self.assertNotIn(b"Opens on the decision", body)
+
+
 if __name__ == "__main__":
     unittest.main()

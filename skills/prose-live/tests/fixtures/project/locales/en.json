@@ -1,0 +1,17 @@
+{
+  "app": {
+    "title": "Quillbox",
+    "tagline": "Seamlessly sync your notes across every device.",
+    "save": "Save",
+    "saved": "Saved {count, plural, one {# note} other {# notes}}",
+    "help_url": "https://example.com/help",
+    "icon": "note_icon",
+    "theme": "dark-mode"
+  },
+  "signup": {
+    "heading": "Create your account",
+    "cta": "Start writing",
+    "greeting": "Welcome back, {name}!",
+    "empty": ""
+  }
+}

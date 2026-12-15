@@ -9,7 +9,7 @@
     "id": "slop-blog",
     "fixture": "slop-blog.md",
     "channel": "blog",
-    "asserts": "Every phrase family fires: inflation, promo, parallelism, disclaimer, connective, vocab, copula, attribution, hook, summary, merism."
+    "asserts": "The blog-slop families fire: milestone, promo, hype (including 'Transformative' in the title), contrast, noting, windup (the 'In today's fast-paced digital landscape' opener), vocab, is-dodge, unnamed-source, candid-pose, announce, span, recap, outlook-section, hopeful-close, plus the length-band, para-sameness and title-case notes."
   },
   {
     "id": "debris",
@@ -21,7 +21,13 @@
     "id": "debris-not-suppressible",
     "fixture": "debris.md",
     "channel": "blog",
-    "allow": ["chat-closer", "chat-opener", "cutoff", "citation-debris", "placeholder"],
+    "allow": [
+      "chat-closer",
+      "chat-opener",
+      "cutoff",
+      "citation-debris",
+      "placeholder"
+    ],
     "asserts": "--allow cannot silence DEBRIS. Output and exit code match the un-allowed run exactly."
   },
   {
@@ -52,13 +58,13 @@
     "id": "nominalization",
     "fixture": "nominalization.md",
     "channel": "docs",
-    "asserts": "Each nominalization and wordiness pattern fires once, on its own line."
+    "asserts": "Each verb-as-noun and wordy pattern fires once, on its own line."
   },
   {
     "id": "noun-stack",
     "fixture": "noun-stack.md",
     "channel": "docs",
-    "asserts": "The three real stacks fire. The six ordinary sentences below them, including the verb phrases that earlier versions of the rule misread as stacks, stay silent."
+    "asserts": "The three real noun piles fire. The six ordinary sentences below them, including the verb phrases that earlier versions of the rule misread as stacks, stay silent."
   },
   {
     "id": "clean-technical",
@@ -70,24 +76,77 @@
     "id": "staging",
     "fixture": "staging.md",
     "channel": "blog",
-    "asserts": "Every staging and assertion family fires: futurism, manufactured suspense, countdown negation, rhetorical fragment, dramatic reveal, asserted obviousness, magic adverb, unicode arrows, and grandiose stakes."
+    "asserts": "Every staging and assertion family fires: imagine, drumroll, negation-run, self-answer, unveil, said-obvious, scale-adverb, arrows and scale-up."
   },
   {
     "id": "repetition",
     "fixture": "repetition.md",
     "channel": "blog",
-    "asserts": "The structural tells fire on a runbook read as a blog post: anaphora, ordinal-labelled paragraphs, a verbatim duplicated block, and menu-path arrows. The duplicated paragraph reports once, not again at sentence level."
+    "asserts": "The structural tells fire on a runbook read as a blog post: opener-run, ordinal-paras, a verbatim duplicate-block, and menu-path arrows. The duplicated paragraph reports once, not again at sentence level."
   },
   {
     "id": "repetition-as-docs",
     "fixture": "repetition.md",
     "channel": "docs",
-    "asserts": "The same file under docs is completely silent. Procedures enumerate steps, repeat warnings on purpose, open consecutive steps the same way, and write menu paths with arrows. Proves the new CHANNEL_SUPPRESS entries do the work rather than the rules being dead."
+    "asserts": "The same file under docs is completely silent. Procedures enumerate steps, repeat warnings on purpose, open consecutive steps the same way, and write menu paths with arrows. Proves the docs CHANNEL_SUPPRESS entries do the work rather than the rules being dead."
   },
   {
     "id": "concept-labels",
     "fixture": "concept-labels.md",
     "channel": "blog",
-    "asserts": "The three coined labels fire as one note. The four established terms in the same file — scope creep, the sunk cost fallacy, a power vacuum, the productivity paradox — stay out of it, proving the allowlist works."
+    "asserts": "The three coined labels fire as one coined-term note. The four established terms in the same file — scope creep, the sunk cost fallacy, a power vacuum, the productivity paradox — stay out of it, proving the allowlist works."
+  },
+  {
+    "id": "code-fence",
+    "fixture": "code-fence.md",
+    "channel": "docs",
+    "asserts": "Lines inside ``` and ~~~ fences are quoted code and never scanned, so a placeholder, dash or chat phrase in a sample raises nothing; prose after the fence is scanned again (the 'plays a crucial role' line must still fire)."
+  },
+  {
+    "id": "allow-qualified",
+    "fixture": "slop-blog.md",
+    "channel": "blog",
+    "allow": [
+      "sold:promo",
+      "vocab"
+    ],
+    "asserts": "--allow accepts a rule id with or without its category prefix; both forms suppress the rule. 'vocab' suppresses only heard:vocab: the hype words (sold:hype) still fire."
+  },
+  {
+    "id": "profile",
+    "fixture": "profile-text.md",
+    "channel": "blog",
+    "profile": "profile-voice.md",
+    "asserts": "--profile suppresses the rules listed under '## Scanner allowances' (em-dash, empty:wordy) exactly as --allow does; the unlisted phrase (noting) still fires, and the listed placeholder still reports as DEBRIS because nothing suppresses DEBRIS."
+  },
+  {
+    "id": "profile-text-no-profile",
+    "fixture": "profile-text.md",
+    "channel": "blog",
+    "asserts": "The same text without the profile reports both dashes and the wordy phrase, proving the profile run is doing the suppressing."
+  },
+  {
+    "id": "fixed-choices",
+    "fixture": "fixed-choices.md",
+    "channel": "blog",
+    "asserts": "'Great question' and 'you're absolutely right' are FLAG elsewhere:flattery, not DEBRIS, so the exit code is 1; sentence-initial 'Consequently,' raises nothing."
+  },
+  {
+    "id": "additions",
+    "fixture": "additions.md",
+    "channel": "blog",
+    "asserts": "Each rule and literal from the literal-additions pass fires at least once: compliance-note, stage-direction, actorless, reading-orders, credit-parade, email-greeting, ing-tail, the wider windup, stock-hook, drumroll, hype, milestone, self-answer, span, negation-run, vocab and flattery literals, and the Firstly/Secondly ordinal note."
+  },
+  {
+    "id": "debris-additions",
+    "fixture": "debris-additions.md",
+    "channel": "blog",
+    "asserts": "The newer citation tokens, INSERT_..._URL / PASTE_..._HERE / [add your ...] placeholders and the first-person 'As an AI language model, I' report as DEBRIS and force exit 2. 'Is there anything else I can help you with?' closing the text is a FLAG (unread:help-offer), because support staff write it and DEBRIS cannot be suppressed."
+  },
+  {
+    "id": "additions-near-miss",
+    "fixture": "additions-near-miss.md",
+    "channel": "blog",
+    "asserts": "Near misses for every addition stay silent: the help offer that does not close its paragraph, 'Per your request, I've attached', 'In today's standup', 'In today's market' with no stock adjective, a third-person 'as a large language model', an INSERT statement, a value 'treated as a string rather than', ', reflecting', one 'Firstly,', 'whether you're on call or not', 'No tickets were filed', 'Your point about', 'I hope this works', 'read that again later', 'transformation', 'The part that broke', 'speak to', 'maintains an active on-call rota', 'the whole point', a real 'Why did it pass?', a non-tool utm tag, and a literal beacon. If a rule change makes this case fail, the change is wrong."
   }
 ]

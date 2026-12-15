@@ -2,6 +2,35 @@
 
 All notable changes to this project are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows [SemVer](https://semver.org/).
 
+## [1.0.0] - 2026-12-14
+
+A rewrite. Every file under `skills/prose/` except the scanner engine and the test harness is new text, written from specifications without access to the earlier files or their sources. The README names the sources the ideas come from.
+
+### Added
+
+- **prose-live**, a second skill in the plugin: an interactive copy session in the user's project, with a variant bench, a voice tuner and a margin scanner. It finds copy in locale and message files, JSX, TSX, Vue, HTML, docs and email templates, maps scanner hits back to `file:line`, and records what it learns in `.prose/voice.md` only after the user confirms each line. Standard-library scripts (`find_copy.py`, `margin.py`, `voice.py`) with 195 unit tests.
+- **prose-live UI mode**: the same session on the page, in the user's browser. `onpage.py` serves the running app through a local proxy, or static pages directly, on 127.0.0.1 only, and adds a panel without touching the app's source. The user clicks any text; options are previewed in place with fit checks at the current and a phone width; the chosen text is written to its own source line only after the user approves the diff, and the page confirms it shows. The panel also underlines scanner hits on the page, shows voice-profile trials where each item can be left out, and has a Glance tab with the voice profile as one card per trait and the page's text styles from largest to smallest. `margin.py` gains `--json` and `--blocks`.
+- **Voice profile at `.prose/voice.md`** in the project root, one Markdown file with dated evidence per trait. prose reads it at the start of every job; `slop-scan.py --profile` applies its `## Scanner allowances`.
+- **Checks distilled from four documentation and messaging skills** (technical documentation, sticky ideas, story-led messaging, shareable content): doc-type checks for reference pages, CLI help, release notes and READMEs; landing-page and marketing checks; checks for explanations that assume knowledge the reader lacks.
+- **Seven scanner rules**: `unread:compliance-note`, `sold:credit-parade`, `steered:stage-direction`, `hiding:actorless`, `hiding:reading-orders`, `heard:email-greeting`, `empty:ing-tail`.
+- **Scanner `--profile FILE`**, and masking of fenced code and inline code spans, so code samples in a document do not trip prose rules.
+- Eight test cases and fixtures, including near-miss fixtures that must stay silent.
+- `evals/evals.json` for both skills.
+
+### Changed
+
+- **Checks are grouped by what the reader experiences**, in eight categories: `unread`, `sold`, `steered`, `empty`, `hiding`, `heard`, `flat`, `elsewhere`. Scanner output IDs take the form `category:rule`; `--allow` accepts either form.
+- Structure-note IDs renamed to match: `length-band`, `no-short`, `para-sameness`, `no-hedge`, `punch-close`, `opener-run`, `ordinal-paras`, `coined-term`, `title-case`, `noun-pile`.
+- References reorganised: `catalogue.md`, `keep.md`, `drafting.md`, `review.md`, `rewrite.md`, `long-form.md`, `media.md`, `doc-types.md`, `landing.md`, `marketing.md`, `voice-profile.md`.
+- One gap marker, `[ADD: what is missing]`, used only where the text cannot stand without the fact; other open questions go to the author after the text. The scanner reports the marker as DEBRIS.
+- "Is there anything else I can help with?" is a FLAG, not DEBRIS, so a real support email can keep it.
+
+### Removed
+
+- The eleven 0.9.0 reference files, replaced by the set above.
+- Uncited platform statistics and the misattributed study figures.
+- `references/voice-profile.md` as a gitignored per-install profile; the profile lives in the user's project.
+
 ## [0.9.0] - 2026-08-14
 
 ### Changed
@@ -79,6 +108,7 @@ All notable changes to this project are documented here. Format follows [Keep a 
 
 - Initial release: prose skill.
 
+[1.0.0]: https://github.com/robcsaszar/prose/releases/tag/v1.0.0
 [0.9.0]: https://github.com/robcsaszar/prose/releases/tag/v0.9.0
 [0.8.0]: https://github.com/robcsaszar/prose/compare/v0.7.0...v0.9.0
 [0.7.0]: https://github.com/robcsaszar/prose/releases/tag/v0.7.0

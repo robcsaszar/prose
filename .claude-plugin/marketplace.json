@@ -8,8 +8,8 @@
     {
       "name": "robcsaszar-prose",
       "source": "./",
-      "description": "Draft and review skill for prose that detects AI writing patterns and rewrites in an authentic, channel-appropriate voice.",
-      "version": "0.9.0"
+      "description": "Two writing skills: prose drafts, reviews and rewrites text for its medium without AI writing tells; prose-live works through a project's copy with you and learns your voice.",
+      "version": "1.0.0"
     }
   ]
 }

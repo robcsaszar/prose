@@ -1,10 +1,10 @@
-nominalization.md:3: [FLAG/nominalization] 'perform an analysis' — nominalization: use the verb
-nominalization.md:6: [FLAG/nominalization] 'made a determination' — nominalization: use the verb
-nominalization.md:8: [FLAG/nominalization] 'provide an explanation of' — nominalization: use the verb
-nominalization.md:10: [FLAG/nominalization] 'take into consideration' — nominalization: use the verb
-nominalization.md:12: [FLAG/wordiness] 'in order to' — wordy: cut to a shorter form
-nominalization.md:14: [FLAG/wordiness] 'due to the fact that' — wordy: cut to a shorter form
-nominalization.md:16: [FLAG/wordiness] 'At this point in time' — wordy: cut to a shorter form
-nominalization.md:18: [FLAG/wordiness] 'has the ability to' — wordy: cut to a shorter form
+nominalization.md:3: [FLAG/hiding:verb-as-noun] 'perform an analysis' — use the verb hiding in the noun
+nominalization.md:6: [FLAG/hiding:verb-as-noun] 'made a determination' — use the verb hiding in the noun
+nominalization.md:8: [FLAG/hiding:verb-as-noun] 'provide an explanation of' — use the verb hiding in the noun
+nominalization.md:10: [FLAG/hiding:verb-as-noun] 'take into consideration' — use the verb hiding in the noun
+nominalization.md:12: [FLAG/empty:wordy] 'in order to' — use the shorter form if it reads better (style, not a machine tell)
+nominalization.md:14: [FLAG/empty:wordy] 'due to the fact that' — use the shorter form if it reads better (style, not a machine tell)
+nominalization.md:16: [FLAG/empty:wordy] 'At this point in time' — use the shorter form if it reads better (style, not a machine tell)
+nominalization.md:18: [FLAG/empty:wordy] 'has the ability to' — use the shorter form if it reads better (style, not a machine tell)
 nominalization.md: summary — 0 debris, 8 flags, 0 structure notes
 exit=1

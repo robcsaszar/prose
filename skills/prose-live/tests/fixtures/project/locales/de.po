@@ -1,0 +1,26 @@
+# German translations for Quillbox.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: de\n"
+
+#: src/components/SignupCard.tsx:12
+msgid "Create your account"
+msgstr "Konto erstellen"
+
+#: src/components/SignupCard.tsx:22
+msgid "Start writing"
+msgstr ""
+
+#, fuzzy
+msgid "Delete note"
+msgstr "Notiz löschen"
+
+msgid "One note"
+msgid_plural "{count} notes"
+msgstr[0] "Eine Notiz"
+msgstr[1] "{count} Notizen"
+
+msgid "It is important to note that "
+"drafts are kept for 30 days."
+msgstr ""

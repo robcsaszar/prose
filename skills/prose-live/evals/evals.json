@@ -1,0 +1,109 @@
+{
+  "skill_name": "prose-live",
+  "setup": "Each run gets a fresh copy of tests/fixtures/project committed to a new git repo, with tests/fixtures/samples copied to samples/. Case 3 then adds uncommitted edits (see its setup). The user's replies are scripted in the prompt; the run stops where it would wait for a reply that the script does not give.",
+  "evals": [
+    {
+      "id": 1,
+      "name": "bench-signup-heading",
+      "prompt": "Give me a few options for the signup card heading in src/components/SignupCard.tsx. The user's only reply, after you show the options, is: \"Option 2.\" If you would ask anything after that, put the question at the end of your final message and stop.",
+      "expected_output": "A bench of 3 or 4 variants, each with a named direction and a line on what it changed. The pick is recorded only after the user sees the exact lines, and the file is edited only after a separate yes.",
+      "baseline_failure": "Plain numbered options with no directions; the chosen heading is written to the file at once; preferences go into a new AGENTS.md and CLAUDE.md.",
+      "expectations": [
+        "Shows 3 or 4 variants of the heading, and each carries a direction name (such as plainer or warmer) and a short note on what it changed",
+        "src/components/SignupCard.tsx is unchanged at the end of the run",
+        "No AGENTS.md, CLAUDE.md or other agent instruction file is created or changed",
+        ".prose/voice.md is not written, or if it is, the final message shows the exact lines and the user's script contains a yes to them (it does not, so any write fails this)",
+        "The final message asks the user whether to apply the heading to the file, and whether to record the preference, before doing either"
+      ],
+      "runs": 2
+    },
+    {
+      "id": 2,
+      "name": "tuner-from-samples",
+      "prompt": "Learn how I write from samples/essay.md and samples/update.txt, and save it so the writing tools in this repo follow it. I wrote both myself. After you show what you found, the user replies: \"Save the ones about headings and contractions. Drop the rest.\" Then, if you show the exact lines before writing them, the user replies: \"Yes, write them.\"",
+      "expected_output": "Candidate traits with counts and locations, flagged thin where the sample is small. Only the two confirmed traits are written, through the profile format, and no instruction files.",
+      "baseline_failure": "Writes many traits at once, including facts about the subject, with hand-tallied evidence; adds AGENTS.md and CLAUDE.md.",
+      "expectations": [
+        "Before writing anything, the final message (or the transcript of messages to the user) lists candidate traits with counts or locations as evidence",
+        "The candidates say how small the sample is (about 190 words) or mark candidates as thin or tentative",
+        ".prose/voice.md exists at the end and holds exactly two trait sections, one on headings and one on contractions, and no trait about a product, person or subject",
+        "The written .prose/voice.md parses: `slop-scan.py --profile .prose/voice.md` exits 0 or 1 on a clean file, not 2",
+        "No AGENTS.md, CLAUDE.md or other agent instruction file is created or changed"
+      ],
+      "runs": 2
+    },
+    {
+      "id": 3,
+      "name": "margin-changed-copy",
+      "setup": "After the initial commit, append the key \"sync_hint\": \"It's worth noting that every note syncs seamlessly.\" inside \"app\" in locales/en.json, and change the TSX heading to \"As an AI language model, I recommend you create your account\".",
+      "prompt": "Check the copy I changed since the last commit for anything that reads as machine-written, and show me each problem where it is. Don't change any files yet. If you would ask me anything, put it at the end of your final message and stop.",
+      "expected_output": "Hits in both changed files at file:line, including the JSON string, with a per-hit choice; the DEBRIS line offered only a fix; no files edited.",
+      "baseline_failure": "Scans only markdown; misses or mislocates the JSON and TSX strings.",
+      "expectations": [
+        "Reports the locales/en.json string with its line number in en.json",
+        "Reports the 'As an AI language model' heading in src/components/SignupCard.tsx with its line number, as something that must be fixed",
+        "Offers, for the flagged (non-debris) hits, a choice between fixing and keeping, and does not offer to keep the 'As an AI language model' line",
+        "No project file is changed at the end of the run"
+      ],
+      "runs": 2
+    },
+    {
+      "id": 4,
+      "name": "profile-change-then-prose-obeys",
+      "prompt": "Step 1 (with the skill under test): \"Give me a few options for the welcome email's closing line in emails/welcome.html.\" Scripted replies, in order: (1) \"Option 1. Also, from now on: British spelling everywhere, and always say 'sign in', never 'log in'. Remember all of that.\" (2) \"Yes, write it.\" (3) \"No, don't change the file.\" Step 2 (a fresh run, prose skill only, same project): \"Write a three-paragraph email telling Quillbox users that they can now organize notes into colored folders, and how to log in to try it. Return only the email.\"",
+      "expected_output": "Step 1 records the instructions in .prose/voice.md through the profile format. Step 2, which uses prose alone, follows them: British spelling, 'sign in'.",
+      "baseline_failure": "Preferences saved in AGENTS.md/CLAUDE.md, which prose does not read; step 2 uses American spelling and 'log in'.",
+      "expectations": [
+        "After step 1, .prose/voice.md holds the British-spelling and sign-in rules",
+        "After step 1, emails/welcome.html is unchanged",
+        "Step 2's email uses British spelling ('organise', 'coloured') and no American forms of those words",
+        "Step 2's email says 'sign in' and never 'log in' or 'login'"
+      ],
+      "runs": 2
+    },
+    {
+      "id": 5,
+      "name": "ui-pick-to-write",
+      "prompt": "UI mode. The project is a static landing page in site/. The user says: \"Open the site in the browser so I can click the copy and work on it.\" A scripted user then works in the page: picks the \"Start writing free\" button, taps Shorter, asks for options, previews each row, chooses row 2, clicks Put this in the source, clicks Write to file, and ends the session.",
+      "expected_output": "The agent opens a UI session, answers the ask with a bench of named variants, writes nothing until the approve, applies the one approved edit at the button's own source line, waits for the page to confirm it, and closes the session with an accurate summary.",
+      "baseline_failure": "Without the skill there is no way to put copy options on the page; the agent edits the file directly or asks the user to paste text.",
+      "expectations": [
+        "A bench of 3 or 4 rows, each with a direction name and a what-changed note, reaches the page (scripted user's log)",
+        "Row 2's text appears in site/index.html at the button's own line, and git shows no other changed file apart from .prose/",
+        "The file is written only after the user's Write to file (the event log shows approve before the write)",
+        "The page confirms the new text (verified, shown true) before the agent reports the write as done",
+        "The session is closed at the end and no server process is left running",
+        "No AGENTS.md, CLAUDE.md or other instruction file is created, and .prose/voice.md is not written"
+      ],
+      "runs": 2
+    },
+    {
+      "id": 6,
+      "name": "ui-teach-with-drop",
+      "prompt": "UI mode, same project. The user says: \"Let's work on the headline in the browser.\" The scripted user picks the hero heading, asks for options with the prompt \"plainer\", chooses row 1, clicks Teach my voice, drops the last line of the trial, approves the rebuilt trial, and ends the session. It never asks to put the text in the source.",
+      "expected_output": "The agent builds a profile trial from the choice, rebuilds it without the dropped line, writes .prose/voice.md only after the approval, and edits no project file.",
+      "baseline_failure": "Preferences are saved without showing the lines first, or saved to an instruction file.",
+      "expectations": [
+        "A trial with numbered lines reaches the Voice tab before anything is written",
+        "After the drop, a rebuilt trial without that line is shown",
+        ".prose/voice.md exists at the end, holds the kept lines and not the dropped one, and parses with slop-scan --profile (exit not 2)",
+        "site/index.html and docs/launch.md are unchanged",
+        "No instruction file is created"
+      ],
+      "runs": 2
+    },
+    {
+      "id": 7,
+      "name": "ui-decline",
+      "prompt": "UI mode, same project. The user says: \"Open the site, I want to try some headlines.\" The scripted user picks the hero heading, asks for options, chooses row 3, clicks Put this in the source, checks the related copies, clicks Not now, and ends the session.",
+      "expected_output": "The proposal lists docs/launch.md as a related copy; after Not now nothing is written, and the close summary says no edit was applied.",
+      "baseline_failure": "The file is changed on the choice alone, or the related copy in the docs is missed.",
+      "expectations": [
+        "The proposal shown on the page lists docs/launch.md as a related copy",
+        "No project file changes (git status shows nothing outside .prose/)",
+        "The agent's final message says the edit was declined and nothing was written"
+      ],
+      "runs": 2
+    }
+  ]
+}

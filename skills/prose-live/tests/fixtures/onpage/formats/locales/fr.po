@@ -1,0 +1,11 @@
+msgid ""
+msgstr ""
+"Language: fr\n"
+
+msgctxt "menu"
+msgid "Open"
+msgstr "Ouvrir"
+
+msgctxt "dialog"
+msgid "Open"
+msgstr "Ouvrir le fichier"

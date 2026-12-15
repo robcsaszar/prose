@@ -1,0 +1,7 @@
+profile-text.md:3: [FLAG/heard:em-dash] '—' — use a comma, colon, period or parentheses, unless the voice or medium uses dashes
+profile-text.md:3: [FLAG/heard:em-dash] '—' — use a comma, colon, period or parentheses, unless the voice or medium uses dashes
+profile-text.md:3: [FLAG/empty:wordy] 'in order to' — use the shorter form if it reads better (style, not a machine tell)
+profile-text.md:6: [FLAG/empty:noting] "It's worth noting" — delete the frame and make the statement
+profile-text.md:8: [DEBRIS/unread:placeholder] '[ADD: start time agreed with the batch team]' — fill the gap with a checked fact or cut the sentence; never invent the value
+profile-text.md: summary — 1 debris, 4 flags, 0 structure notes
+exit=2

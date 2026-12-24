@@ -71,5 +71,7 @@ The checks were written from scratch, but the ideas behind them come from people
 - Wondel.ai, [skills](https://github.com/wondelai/skills) (MIT): the technical-documentation, made-to-stick, storybrand-messaging and contagious skills informed the checks for docs, explanations, landing pages and shareable posts
 - The style guides and books on clear writing by George Orwell, William Strunk Jr. and E. B. White, William Zinsser, Joseph M. Williams and Steven Pinker; the Google and Microsoft developer documentation style guides; plain-language guidance; and ASD-STE100 Simplified Technical English
 
+The rest of my skills and agents are listed at [nhg.design/skills](https://nhg.design/skills).
+
 ## License
 [MIT](LICENSE) © Rob Csaszar
